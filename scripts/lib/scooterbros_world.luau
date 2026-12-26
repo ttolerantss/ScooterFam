@@ -1,0 +1,404 @@
+-- ScooterBros retrieval: cars, scooters and the helmet. This file belongs in scripts/lib.
+--
+-- Finding what is around a spot (a list the game fills with all that is in a box) is the way of Patchbay by abyssalcurse,
+-- and changing clothes through an outfit collection is the way of VISE's wardrobe library by letilav0. Both MIT: THIRD_PARTY.md.
+
+local World = { scooter = nil }
+local kit
+local SCOOTER = "eboost" -- the game's stand-up electric scooter, "FAN-E"
+local NONE = string.rep("\0", 16)
+local floor, sin, cos, sqrt = math.floor, math.sin, math.cos, math.sqrt
+
+-- given: call, clock, log
+World.start = function(given) kit = given end
+
+function World.alive(ent)
+	if ent == nil or ent == NONE or not vise.native.handle_valid(ent) then return false end
+	local ok, yes = kit.call("ENTITY::DOES_ENTITY_EXIST", "h->b", ent)
+	return ok and yes == true
+end
+
+function World.player()
+	local ok, me = kit.call("PLAYER::PLAYER_PED_ID", "->h")
+	if ok and World.alive(me) then return me end
+	return nil
+end
+
+function World.at(ent)
+	local ok, x, y, z = kit.call("ENTITY::GET_ENTITY_COORDS", "h,b->v3", ent, true)
+	if ok and type(z) == "number" then return x, y, z end
+	return nil
+end
+
+local function heading(ent)
+	local ok, h = kit.call("ENTITY::GET_ENTITY_HEADING", "h->f32", ent)
+	return ok and type(h) == "number" and h or 0
+end
+
+-- The vehicle somebody sits in or stands on, or nil.
+function World.riding(ped)
+	local ok, inside = kit.call("PED::IS_PED_IN_ANY_VEHICLE", "h,b->b", ped, false)
+	if not ok or inside ~= true then return nil end
+	local ok2, car = kit.call("PED::GET_VEHICLE_PED_IS_USING", "h,b->h", ped, false)
+	if ok2 and World.alive(car) then return car end
+	return nil
+end
+
+function World.far(a, b)
+	local x, y = World.at(a)
+	local u, v = World.at(b)
+	if x == nil or u == nil then return 1e9 end
+	return sqrt((x - u) ^ 2 + (y - v) ^ 2)
+end
+
+-- A point beside something: right, ahead and up of it, in metres.
+function World.beside(ent, right, ahead, up)
+	local x, y, z = World.at(ent)
+	if x == nil then return nil end
+	local h = heading(ent)
+	return x + cos(h) * right - sin(h) * ahead, y + sin(h) * right + cos(h) * ahead, z + (up or 0), h
+end
+
+---------------------------------------------------------------- making cars
+
+local set, swapped = nil, false
+
+-- All vehicles in a box around a spot.
+local function around(x, y, z, side)
+	if set == nil then
+		local ok, id = kit.call("ITEMSETS::CREATE_ITEMSET", "b->i32", true)
+		if not ok or type(id) ~= "number" or id == 0 then return nil end
+		set = id
+	end
+	local ok, box = kit.call("VOLUME::_CREATE_VOLUME_BY_HASH", "u32,v3,v3,v3->i32", vise.joaat("volbox"), x, y, z, 0, 0, 0, side, side, 12)
+	if not ok or type(box) ~= "number" or box == 0 then return nil end
+	kit.call("ITEMSETS::_CLEAR_ITEMSET", "i32->", set)
+	local ok2, many = kit.call("0xD0BFF476779E8E5E", "i32,i32,i32->i32", box, set, 2)
+	kit.call("VOLUME::DELETE_VOLUME", "i32->", box)
+	if not ok2 or type(many) ~= "number" then return nil end
+	many = math.min(many, 40)
+	local out, got = {}, 0
+	for i = 0, many - 1 do
+		local a, b = i, set
+		if swapped then a, b = b, a end
+		local ok3, item = kit.call("ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET", "i32,i32->i32", a, b)
+		if ok3 and type(item) == "number" and item ~= 0 and item ~= -1 then
+			local ok4, ent = kit.call("0x2B1050F111FB3F50", "i32->h", item)
+			if ok4 and World.alive(ent) then
+				got = got + 1
+				local ok5, car = kit.call("ENTITY::IS_ENTITY_A_VEHICLE", "h->b", ent)
+				if ok5 and car == true then table.insert(out, ent) end
+			end
+		end
+	end
+	if many > 0 and got == 0 then swapped = not swapped end -- the two values the other way round, next time
+	return out
+end
+
+-- Whether a vehicle stands on a spot. nil: it cannot be told.
+function World.taken(x, y, z)
+	local cars = around(x, y, z, 14)
+	if cars == nil then return nil end
+	for _, ent in ipairs(cars) do
+		local u, v = World.at(ent)
+		if u ~= nil and (u - x) ^ 2 + (v - y) ^ 2 < 2.6 ^ 2 then return true end
+	end
+	return false
+end
+
+-- Asks for a vehicle. done(ent) or done(nil, why) comes some ticks later. Returns a function that calls it off.
+local orders, leaving = {}, {}
+
+-- Whether it is one of ours already.
+local function known(ent)
+	if ent == World.scooter then return true end
+	for _, l in ipairs(leaving) do if l.ent == ent then return true end end
+	return false
+end
+
+function World.order(model, x, y, z, h, done)
+	local o = { model = model, key = vise.mm3_64(model), x = x, y = y, z = z, h = h, done = done, step = "ask", since = kit.clock(), look = 0 }
+	table.insert(orders, o)
+	return function() o.off = true end
+end
+
+local function finish(o, ent, why)
+	o.over = true
+	kit.call("STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED", "u64->", o.key)
+	if ent == nil then kit.log(o.model .. ": " .. why) end
+	if o.off then
+		if ent ~= nil then World.delete(ent) end
+	else
+		o.done(ent, why)
+	end
+end
+
+local function serve(o)
+	local now = kit.clock()
+	if o.off and o.step ~= "find" then
+		o.over = true
+	elseif o.step == "ask" then
+		local ok, known = kit.call("STREAMING::IS_MODEL_VALID", "u64->b", o.key)
+		if not ok or known ~= true then return finish(o, nil, "is not in this game") end
+		if not kit.call("STREAMING::REQUEST_MODEL", "u64->", o.key) then return finish(o, nil, "cannot be loaded") end
+		o.step, o.since = "load", now
+	elseif o.step == "load" then
+		local ok, there = kit.call("STREAMING::HAS_MODEL_LOADED", "u64->b", o.key)
+		if ok and there == true then
+			local before = around(o.x, o.y, o.z, 24)
+			if before == nil then return finish(o, nil, "could not be looked for") end
+			o.old = {}
+			for _, ent in ipairs(before) do o.old[ent] = true end
+			local ok2, made = kit.call("VISE::_CREATE_VEHICLE", "u64,v3,f32->i32", o.key, o.x, o.y, o.z + 0.4, o.h)
+			if not ok2 or made == -1 then return finish(o, nil, "was refused") end
+			if made == 1 then o.step, o.since = "find", now end
+		elseif now - o.since > 8 then finish(o, nil, "did not load") end
+	elseif now >= o.look then
+		o.look = now + 0.2
+		-- The call gives no handle: ours is the nearest one of the model that was not there before. Traffic may bring another.
+		local best, near = nil, 6
+		for _, ent in ipairs(around(o.x, o.y, o.z, 24) or {}) do
+			if not o.old[ent] and not known(ent) then
+				local ok, model = kit.call("ENTITY::GET_ENTITY_MODEL", "h->u64", ent)
+				local u, v = World.at(ent)
+				if ok and u ~= nil and string.upper(tostring(model)) == string.upper(o.key) then
+					local far = sqrt((u - o.x) ^ 2 + (v - o.y) ^ 2)
+					if far < near then best, near = ent, far end
+				end
+			end
+		end
+		if best ~= nil then
+			kit.call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "h,b,b->", best, true, true)
+			kit.call("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY", "h,b,i32,b->b", best, true, 0, true)
+			return finish(o, best)
+		end
+		if now - o.since > 6 then finish(o, nil, "did not turn up") end
+	end
+end
+
+---------------------------------------------------------------- letting go of cars
+
+function World.delete(ent)
+	if not World.alive(ent) then return end
+	kit.call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "h,b,b->", ent, true, true)
+	local b = buffer.create(16)
+	buffer.writestring(b, 0, ent)
+	kit.call("ENTITY::DELETE_ENTITY", "buf->", b)
+end
+
+-- Left behind: it goes once you are away from it and do not see it, as if somebody picked it up.
+function World.leave(ent, metres)
+	if World.scooter == ent then World.scooter = nil end
+	if ent ~= nil then table.insert(leaving, { ent = ent, metres = metres }) end
+end
+
+local function sweep(me)
+	local mine = World.riding(me)
+	for i = #leaving, 1, -1 do
+		local l = leaving[i]
+		if not World.alive(l.ent) then
+			table.remove(leaving, i)
+		elseif l.ent ~= mine then
+			local far = World.far(me, l.ent)
+			local ok, seen = kit.call("ENTITY::IS_ENTITY_ON_SCREEN", "h->b", l.ent)
+			if far > l.metres * 4 or far > l.metres and ok and seen ~= true then
+				World.delete(l.ent)
+				table.remove(leaving, i)
+			end
+		end
+	end
+end
+
+-- When the script goes there is no later: everything but what you sit in goes now.
+function World.clear()
+	local me = World.player()
+	local mine = me ~= nil and World.riding(me) or nil
+	for _, o in ipairs(orders) do o.off = true end
+	World.leave(World.scooter, 0)
+	for _, l in ipairs(leaving) do if l.ent ~= mine then World.delete(l.ent) end end
+	leaving = {}
+end
+
+---------------------------------------------------------------- the scooter in the car
+
+-- A scooter for you, beside where you stand.
+function World.bring_scooter(done)
+	local me = World.player()
+	if me == nil or World.riding(me) ~= nil then return false end
+	local x, y, z, h = World.beside(me, 1.3, 0.6, -0.9)
+	if x == nil then return false end
+	World.order(SCOOTER, x, y, z, h, function(ent, why)
+		if ent ~= nil then
+			World.leave(World.scooter, 25)
+			World.scooter = ent
+		end
+		if done then done(ent, why) end
+	end)
+	return true
+end
+
+local function size(ent)
+	local ok, key = kit.call("ENTITY::GET_ENTITY_MODEL", "h->u64", ent)
+	local lo, hi = buffer.create(24), buffer.create(24)
+	if not ok or not kit.call("MISC::GET_MODEL_DIMENSIONS", "u64,buf,buf->", key, lo, hi) then return nil end
+	-- A vector takes 8 bytes for each number, or 4: the one that gives the size of a car is right.
+	for _, step in ipairs({ 8, 4 }) do
+		local back, front = buffer.readf32(lo, step), buffer.readf32(hi, step)
+		if back < -1 and back > -6 and front > 1 and front < 6 then return back end
+	end
+	return nil
+end
+
+-- How far the back of the car is behind its middle.
+function World.back_of(car)
+	return size(car) or -2.4
+end
+
+-- Where the scooter lies in the car: right, ahead, up, and its turn in radians (the game's scripts give radians, order 2).
+local HALF = math.pi / 2
+local PLACES = {
+	trunk = function(back) return 0, back + 0.75, 0.25, 0, HALF, HALF end, -- on its side, across the car
+	bed = function(back) return 0, back + 1.0, 0.45, 0, HALF, HALF end,
+	van = function(back) return 0, back + 1.0, 0.15, 0, 0, 0 end, -- standing, the way the car looks
+}
+
+-- Puts a scooter into the car. done(ent) or done(nil).
+function World.stash_scooter(car, stash, done)
+	local x, y, z, h = World.beside(car, 0, World.back_of(car) - 2.2, 0)
+	if x == nil then return done(nil) end
+	return World.order(SCOOTER, x, y, z, h, function(ent)
+		if ent == nil or not World.alive(car) then
+			if ent ~= nil then World.delete(ent) end
+			return done(nil)
+		end
+		local a, b, c, p, r, w = PLACES[stash](World.back_of(car))
+		kit.call("ENTITY::SET_ENTITY_COLLISION", "h,b,b,b->", ent, false, false, false)
+		kit.call("ENTITY::ATTACH_ENTITY_TO_ENTITY", "h,h,i32,v3,v3,b,b,b,b,i32->", ent, car, 0, a, b, c, p, r, w, false, false, false, false, 2)
+		done(ent)
+	end)
+end
+
+-- Takes it out: it stands behind the car, and is yours.
+function World.unstash_scooter(car, ent)
+	if not World.alive(ent) then return false end
+	local x, y, z, h = World.beside(car, 0.9, World.back_of(car) - 1.2, 0)
+	if x == nil then return false end
+	kit.call("ENTITY::DETACH_ENTITY", "h,b,b->", ent, false, false)
+	kit.call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", "h,v3,b,b,b,f32->", ent, x, y, z + 0.2, false, false, false, 0)
+	kit.call("ENTITY::SET_ENTITY_HEADING", "h,f32->", ent, h + math.pi)
+	kit.call("ENTITY::SET_ENTITY_COLLISION", "h,b,b,b->", ent, true, true, false)
+	kit.call("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY", "h,b,i32,b->b", ent, true, 0, true)
+	World.leave(World.scooter, 25)
+	World.scooter = ent
+	return true
+end
+
+function World.lid(car, open)
+	if open then
+		for _, door in ipairs(car.stash == "van" and { 2, 3 } or { 5 }) do kit.call("VEHICLE::SET_VEHICLE_DOOR_OPEN", "h,i32,b,b->", car.ent, door, false, false) end
+	end
+end
+
+---------------------------------------------------------------- the helmet
+
+-- What the game's own Scooter Bros workers wear on their heads: item and style ("Motor Helmet 3").
+local HELMETS = { male = "0x44E21C90D18B497C", female = "0x44E21C90E0FB4903" }
+local wear = nil
+
+local function release(c) if c ~= nil then kit.call("MISC::_RELEASE_OUTFIT_COLLECTION", "u32->", c) end end
+
+local function collection(ped, add)
+	local ok, c = kit.call("MISC::_REQUEST_OUTFIT_COLLECTION", "->u32")
+	if not ok or type(c) ~= "number" or c == 0 or c % 65536 == 65535 then return nil end
+	local ok2, copied = kit.call("MISC::_COPY_PED_OUTFIT_TO_COLLECTION", "h,u32->b", ped, c)
+	local fine = ok2 and copied == true
+	if fine and add ~= nil then
+		local ok3, put = kit.call("MISC::_INSERT_OUTFIT_COLLECTION_ITEM", "u32,u64->b", c, add)
+		fine = ok3 and put == true
+	end
+	if fine then
+		local ok4, loads = kit.call("VISE::_LOAD_OUTFIT_COLLECTION", "u32->b", c)
+		fine = ok4 and loads == true
+	end
+	if fine then return c end
+	release(c)
+	return nil
+end
+
+-- What can be put on a person, once it is loaded.
+local function ready(c)
+	local ok, look = kit.call("MISC::_GET_APPEARANCE_OF_OUTFIT_COLLECTION", "u32->h", c)
+	if not ok or look == nil or look == NONE or look == 0 then return nil end
+	local ok2, there = kit.call("MISC::_HAS_OUTFIT_REQUEST_LOADED", "h->b", look)
+	return ok2 and there == true and look or nil
+end
+
+local function put_on(ped, look)
+	local ok, yes = kit.call("INVENTORY::_APPLY_INVENTORY_ITEM_TO_PED", "h,h,b->b", ped, look, false)
+	return ok and yes ~= false
+end
+
+-- First what you wear now is kept, whole and loaded. Only then does the helmet go on, so that it can always be undone at once.
+-- Nothing is bought, given or written to your wardrobe.
+function World.helmet_on()
+	World.helmet_off()
+	local me = World.player()
+	if me == nil then return end
+	local ok, male = kit.call("PED::IS_PED_MALE", "h->b", me)
+	if not ok then return end
+	local before = collection(me)
+	local with = before ~= nil and collection(me, male == true and HELMETS.male or HELMETS.female) or nil
+	if with == nil then
+		release(before)
+		return kit.log("no helmet: the outfit could not be made")
+	end
+	wear = { ped = me, before = before, with = with, since = kit.clock(), on = false }
+end
+
+local function tend_helmet()
+	if wear == nil or wear.on then return end
+	local old, new = ready(wear.before), ready(wear.with)
+	if old ~= nil and new ~= nil and World.alive(wear.ped) then
+		wear.on = put_on(wear.ped, new)
+		kit.log(wear.on and "helmet on" or "no helmet: the game did not put it on")
+		if not wear.on then World.helmet_off() end
+	elseif kit.clock() - wear.since > 8 then
+		kit.log("no helmet: it did not load")
+		World.helmet_off()
+	end
+end
+
+function World.helmet_off()
+	local w = wear
+	wear = nil
+	if w == nil then return end
+	if w.on and World.alive(w.ped) then
+		local old = ready(w.before)
+		if old ~= nil and put_on(w.ped, old) then kit.log("own clothes back on") else kit.log("your own clothes did not come back: change once in the wardrobe") end
+	end
+	release(w.with)
+	release(w.before)
+end
+
+---------------------------------------------------------------- every tick
+
+local swept = 0
+function World.tick()
+	local o = orders[1]
+	if o ~= nil then
+		serve(o)
+		if o.over then table.remove(orders, 1) end
+	end
+	tend_helmet()
+	if #leaving > 0 and kit.clock() >= swept then
+		swept = kit.clock() + 0.5
+		local me = World.player()
+		if me ~= nil then sweep(me) end
+	end
+end
+
+-- For the tests.
+World.count = function() return #orders, #leaving end
+World.wears = function() return wear ~= nil and wear.on end
+
+return World
