@@ -119,36 +119,39 @@ def roads(w, tall):
     return Image.fromarray(a.astype("uint8"))
 
 
-W, H = 1024, 1024
-sheet, places = Image.new("L", (W, H), 0), {}
+def main():
+    W, H = 1024, 1024
+    sheet, places = Image.new("L", (W, H), 0), {}
+
+    def put(name, im, x, y):
+        sheet.paste(im, (x, y))
+        places[name] = (x, y, im.width, im.height)
+
+    big = Image.new("L", (700 * S, 332 * S), 0)
+    word(big, "scooter", 4, 52, 1.0)
+    word(big, "fam", 4, 218, 1.0)
+    big = big.resize((700, 332), Image.LANCZOS)
+    put("wordmark", big.crop(big.getbbox()), 4, 4)
+    big = Image.new("L", (700 * S, 332 * S), 0)
+    word(big, "scooter", 4, 52, 1.0, False)
+    word(big, "fam", 4, 218, 1.0, False)
+    big = big.resize((420, 199), Image.LANCZOS)
+    put("wordsolid", big.crop(big.getbbox()), 4, 620)
+    put("roads", roads(330, 578), 690, 4)
+    for i, name in enumerate(("car", "pin", "flag", "siren", "back", "star", "scooter", "mark")):
+        put(name, icon(name), 4 + i % 5 * 134, 340 + i // 5 * 134)
+
+    art = Image.new("RGBA", (W, H), (255, 255, 255, 0))
+    art.putalpha(sheet)
+    art.save(ROOT / "scripts/scooterfam/art.png", optimize=True)
+    lines = ["-- Scooter Fam: where each picture is on scooterfam/art.png, and its size. This file belongs in scripts/lib.",
+             "-- Made by tools/make_art.py. Do not edit by hand.", "", "return {"]
+    for name, (x, y, w, h2) in places.items():
+        e = 0.5
+        lines.append(f"\t{name} = {{ {(x + e) / W:.6f}, {(y + e) / H:.6f}, {(x + w - e) / W:.6f}, {(y + h2 - e) / H:.6f}, w = {w}, h = {h2} }},")
+    (ROOT / "scripts/lib/scooterfam_art.luau").write_text("\n".join(lines + ["}", ""]), encoding="utf8", newline="\n")
+    print(places)
 
 
-def put(name, im, x, y):
-    sheet.paste(im, (x, y))
-    places[name] = (x, y, im.width, im.height)
-
-
-big = Image.new("L", (700 * S, 332 * S), 0)
-word(big, "scooter", 4, 52, 1.0)
-word(big, "fam", 4, 218, 1.0)
-big = big.resize((700, 332), Image.LANCZOS)
-put("wordmark", big.crop(big.getbbox()), 4, 4)
-big = Image.new("L", (700 * S, 332 * S), 0)
-word(big, "scooter", 4, 52, 1.0, False)
-word(big, "fam", 4, 218, 1.0, False)
-big = big.resize((420, 199), Image.LANCZOS)
-put("wordsolid", big.crop(big.getbbox()), 4, 620)
-put("roads", roads(330, 578), 690, 4)
-for i, name in enumerate(("car", "pin", "flag", "siren", "back", "star", "scooter", "mark")):
-    put(name, icon(name), 4 + i % 5 * 134, 340 + i // 5 * 134)
-
-art = Image.new("RGBA", (W, H), (255, 255, 255, 0))
-art.putalpha(sheet)
-art.save(ROOT / "scripts/scooterfam/art.png", optimize=True)
-lines = ["-- Scooter Fam: where each picture is on scooterfam/art.png, and its size. This file belongs in scripts/lib.",
-         "-- Made by tools/make_art.py. Do not edit by hand.", "", "return {"]
-for name, (x, y, w, h2) in places.items():
-    e = 0.5
-    lines.append(f"\t{name} = {{ {(x + e) / W:.6f}, {(y + e) / H:.6f}, {(x + w - e) / W:.6f}, {(y + h2 - e) / H:.6f}, w = {w}, h = {h2} }},")
-(ROOT / "scripts/lib/scooterfam_art.luau").write_text("\n".join(lines + ["}", ""]), encoding="utf8", newline="\n")
-print(places)
+if __name__ == "__main__":
+    main()
