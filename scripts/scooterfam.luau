@@ -460,32 +460,38 @@ local MENU = { UP = { 0x911CB09E, 0x0DC15ADD, 0x6319DB71 }, DOWN = { 0x4403F97F,
 	A = { 0x43DBF61F, 0x37933367, 0xC7B5340A }, B = { 0x308588E6, 0x22A3B800, 0x156F7119 } }
 local PADS = { UP = "DPAD_UP", DOWN = "DPAD_DOWN", A = "A", B = "B" }
 -- With VODKA's own keys, shift selects and R goes back on the phone.
-local KEYS = { UP = { "UP" }, DOWN = { "DOWN" }, A = { "ENTER", "SHIFT" }, B = { "BACKSPACE", "R" } }
+local KEYS = { UP = { "UP" }, DOWN = { "DOWN" }, A = { "ENTER", "SHIFT" }, B = { "BACKSPACE", "R", "ESC", "RMB" } }
 -- What the same buttons do on foot: phone, radar, holster, sprint, jump, crouch, hit, reload. Held back while the app is open.
 -- The list is Patchbay's, by way of PROBER.
 local HELD = { 0x4CF871D0, 0xBD38566B, 0x0F39B3D4, 0x972F8D1E, 0xE8342FF2, 0x580C4473, 0xF1301666, 0xD9D0E1C0, 0x8FFC75D6, 0xCEFD9220,
 	0xDB096B85, 0xB2F377E8, 0x215BD5F2, 0x72C288E6, 0xE30CD707, 0x424BD2D2, 0x26A18F47, 0xD5D78128, 0xC70BFBB8, 0xADEAF48C, 0x4D437B2C, 0x98F5E04C,
 	0xE7172434, 0x74DBAFDD, 0x3E99917E, 0xFEDBB790, 0x702C0B91 }
 
--- What moves the phone's own screens: up, down, left, right, select, back, the two extra buttons and the two shoulders, each
--- in the three families the game has for them. From VISE's menu kit, as Patchbay uses it.
-local PHONE = { 0x911CB09E, 0x0DC15ADD, 0x6319DB71, 0x4403F97F, 0xB1DA5574, 0x05CA7C52, 0xAD7FCC5B, 0x1AF81D9E, 0xA65EBAB4,
-	0x65F9EC5B, 0x82A9B758, 0xDEB34313, 0x43DBF61F, 0x37933367, 0xC7B5340A, 0x308588E6, 0x22A3B800, 0x156F7119,
+-- What else moves the phone's own screens: left, right, the two extra buttons (one opens its Reminders) and the two shoulders, each in
+-- the three families the game has for them. From VISE's menu kit, as Patchbay uses it. Never for the phone while the app is open.
+local PHONE = { 0xAD7FCC5B, 0x1AF81D9E, 0xA65EBAB4, 0x65F9EC5B, 0x82A9B758, 0xDEB34313,
 	0xFBD7B3E6, 0xA4DB0458, 0x6DB8C62F, 0xD596CFB0, 0x771D6E13, 0x7C0162C0, 0xCBD5B26E, 0xE624C062, 0xE885EF16,
 	0x110AD1D2, 0x91E9231C, 0x17BEC168 }
 
--- How a button is heard at this moment, or nil.
-local function heard_by(name)
+-- How a button is heard at this moment without the game's help, or nil.
+local function heard_directly(name)
 	for _, key in ipairs(KEYS[name]) do if vise.input.is_down(key) == true then return "the keyboard" end end
 	if type(vise.input.pad_is_down) == "function" and vise.input.pad_is_down(PADS[name]) == true then return "the controller" end
+	return nil
+end
+
+local function heard_by(name)
+	local how = heard_directly(name)
+	if how ~= nil then return how end
 	for _, action in ipairs(MENU[name]) do
 		if yes("PAD::IS_CONTROL_PRESSED", "i32,u32->b", 0, action) then return "the game" end
 	end
 	return nil
 end
 
--- was: which buttons are down. seen: when each was last heard. quiet: since when none was. sure: one was heard while held back.
-local buttons = { was = {}, seen = {}, quiet = 0, sure = false, told = {} }
+-- was: which buttons are down. seen: when each was last heard. quiet: since when none was. sure: those heard without the game's help.
+-- game: one was heard with it.
+local buttons = { was = {}, seen = {}, quiet = 0, sure = {}, game = false, told = {} }
 local LET_GO = 0.08 -- seconds; the game can tick twice in a frame, and the second time a held-back button is not heard
 
 -- What is down now counts as already pressed.
@@ -494,37 +500,46 @@ local function settle()
 	buttons.quiet = clock
 end
 
-local function hold_back(phone_too)
-	for _, action in ipairs(HELD) do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false) end
-	if not phone_too then return end
-	for _, action in ipairs(PHONE) do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false) end
+-- Whether the phone may have this button too. The game says "not pressed" of what is held back, so a button that only the game hears
+-- must not be: then the app would never hear it, and you could not get out. Select and back are therefore held back only once they
+-- were heard from the controller or keyboard itself. Select on the phone opens this app again, and back puts the phone away: no harm.
+-- Up and down would move the phone's choice under the app, so those only when there is no other way.
+local function shared(name)
+	local quiet = clock - buttons.quiet
+	if name == "A" or name == "B" then return not buttons.sure[name] or quiet > 20 end
+	return not buttons.sure[name] and (app.rows or 0) > 1 and (buttons.game or quiet > 6)
 end
 
--- Reads the buttons and then keeps them from the game. In this order: the game says "not pressed" of what is held back.
--- Returns what was newly pressed, and whether anything is down. Should nothing be heard for a while, the phone gets its buttons
--- back, so that you can never be stuck in the app.
+local function hold_back()
+	for _, action in ipairs(HELD) do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false) end
+	for _, action in ipairs(PHONE) do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false) end
+	for name, actions in pairs(MENU) do
+		if not shared(name) then
+			for _, action in ipairs(actions) do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false) end
+		end
+	end
+end
+
+-- Reads the buttons and then keeps them from the game, in this order. Returns what was newly pressed, and whether anything is down.
 local function read_buttons()
 	local new, any = {}, false
-	local loose = not buttons.sure and clock - buttons.quiet > 6
 	for name in pairs(KEYS) do
 		local how = heard_by(name)
 		if how ~= nil then
 			buttons.seen[name] = clock
+			if how == "the game" then buttons.game = true else buttons.sure[name] = true end
 			if not buttons.told[name .. how] then
 				buttons.told[name .. how] = true
-				log(name .. " heard from " .. how .. (loose and ", only once the phone had its buttons back" or ""))
+				log(name .. " heard from " .. how)
 			end
 		end
 		local down = how ~= nil or buttons.was[name] and clock - buttons.seen[name] < LET_GO
 		new[name] = down and not buttons.was[name]
-		if new[name] then
-			buttons.quiet = clock
-			if not loose then buttons.sure = true end
-		end
+		if new[name] then buttons.quiet = clock end
 		buttons.was[name] = down
 		any = any or down
 	end
-	hold_back(not loose)
+	hold_back()
 	return new, any
 end
 
@@ -603,6 +618,8 @@ local function run_app()
 		if app.rest ~= nil then
 			local _, any = read_buttons()
 			if clock > app.rest and (not any or clock > app.rest + 3) then app.rest = nil end
+		elseif phone_open() then -- the press that opens the app tells how select is heard
+			for name in pairs(PADS) do if not buttons.sure[name] and heard_directly(name) ~= nil then buttons.sure[name] = true end end
 		end
 		return
 	end
@@ -616,6 +633,7 @@ local function run_app()
 	if clock - app.since < 0.9 then return end
 	if app.splash then app.splash, app.next = false, 0 end
 	local p = page()
+	app.rows = #p.rows
 	if up then app.selected = app.selected - 1 elseif down then app.selected = app.selected + 1 end
 	app.selected = (app.selected - 1) % #p.rows + 1
 	if go and not p.rows[app.selected][2] then
@@ -679,7 +697,8 @@ local function run_tile(dt)
 	if type(phone) ~= "table" then return end
 	if tile.id ~= nil then
 		local ok, pressed, why = pcall(phone.app_poll, tile.id)
-		if ok and pressed == tile.id and not app.open then open() end
+		-- While the app is up or just closed, it is a select that the phone heard as well.
+		if ok and pressed == tile.id and not app.open and app.rest == nil and app.leaving == nil then open() end
 		if ok and why == "not_found" then tile.id = nil end
 		return
 	end

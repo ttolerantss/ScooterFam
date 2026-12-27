@@ -50,7 +50,7 @@ A tenth of the car's health is free. Past that, points and pay go down, to half 
 
 Each job gets one to five stars, and the app shows your average. A car brought in whole is four stars, and 400 points of tricks make it five. Damage takes stars away. A car you had and lost is one star. The rating does not change what jobs pay. The app shows no name or picture of you, as you may play as anyone.
 
-In the app, up and down choose, A (Shift or Enter) does it, B (R or Backspace) closes. No other button is used.
+In the app, up and down choose, A (Shift or Enter) does it, B (R, Backspace, Escape or the right mouse button) closes. No other button is used. The phone's own "Reminders" hint stays on the screen, but its button does nothing while the app is open.
 
 The shift ends when you die, are arrested, switch character, load a save, or a cutscene starts.
 

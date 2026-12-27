@@ -307,11 +307,29 @@ function S.keys()
 	key_tap("R") run(0.5) check("R goes back", #G.glass == 0)
 	run(1) open_app() key_tap("BACKSPACE") run(0.5) check("so does backspace", #G.glass == 0)
 end
-function S.never_stuck() -- held-back buttons cannot be read at all: they are let go after a while
+-- As in the game: what is held back stays unheard, and the phone under the app gets what is not.
+local function phone_too(actions) for _, a in ipairs(actions) do if not G.off[a] then return true end end return false end
+local BACK, SELECT, REMINDERS = { 0x308588E6, 0x22A3B800, 0x156F7119 }, { 0x43DBF61F, 0x37933367, 0xC7B5340A },
+	{ 0xFBD7B3E6, 0xA4DB0458, 0x6DB8C62F, 0xD596CFB0, 0x771D6E13, 0x7C0162C0 }
+function S.never_stuck() -- only the game hears the buttons, and says nothing of those held back
 	G.always_off = true
-	open_app() game_tap(B) check("not heard at first", #G.glass > 0)
-	run(7) G.off = {}
-	game_tap(B) run(0.5) check("then back works", #G.glass == 0)
+	open_app() game_tap(B) check("back works at once", #G.glass == 0)
+	run(1) G.off = {} open_app() game_tap(A) run(4) check("so does select", G.look == "own+helmet")
+	run(1) G.off = {} open_app() run(1) G.pressed = true run(1) check("select on the phone too does not start the app anew", #G.glass > 0)
+	game_tap(B) G.pressed = true run(0.2) check("nor open it again as it closes", #G.glass == 0)
+end
+function S.reminders() -- the phone's other buttons do nothing while the app is open
+	open_app() for _ = 1, 30 do run(1) check("not for the phone", not phone_too(REMINDERS)) end
+end
+function S.heard_directly() -- from then on the phone does not get it as well
+	open_app() run(0.2) check("at first the phone may have back too", phone_too(BACK))
+	tap("B") run(1) open_app() run(0.2) check("then it is ours alone", not phone_too(BACK))
+	check("up and down are not the phone's", not phone_too({ DOWN }))
+	run(25) check("but nobody is ever stuck", phone_too(BACK) and phone_too(SELECT))
+	tap("B") run(0.5) check("back works", #G.glass == 0)
+end
+function S.other_backs()
+	for _, k in ipairs({ "ESC", "RMB" }) do open_app() key_tap(k) run(1) check(k .. " goes back", #G.glass == 0) end
 end
 function S.pages() -- every place and car fits on the page
 	local Screen, Draw, Cars = require("scooterfam_screen"), require("ui_kit_draw"), require("scooterfam_cars")
