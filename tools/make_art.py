@@ -53,7 +53,7 @@ def letters():
     }
 
 
-def word(im, text, x, y, k):
+def word(im, text, x, y, k, gap=True):
     global S
     keep, S = S, S * k
     d, L = ImageDraw.Draw(im), letters()
@@ -61,7 +61,8 @@ def word(im, text, x, y, k):
         w, lines = L[c]
         at = [[(px + x / k, py + y / k) for px, py in l] for l in lines]
         for l in at: stroke(d, l, T, 255)
-        for l in at: stroke(d, l, G, 0)
+        if gap:
+            for l in at: stroke(d, l, G, 0)
         x += (w + 9) * k
     S = keep
     return x
@@ -132,6 +133,11 @@ word(big, "scooter", 4, 52, 1.0)
 word(big, "fam", 4, 218, 1.0)
 big = big.resize((700, 332), Image.LANCZOS)
 put("wordmark", big.crop(big.getbbox()), 4, 4)
+big = Image.new("L", (700 * S, 332 * S), 0)
+word(big, "scooter", 4, 52, 1.0, False)
+word(big, "fam", 4, 218, 1.0, False)
+big = big.resize((420, 199), Image.LANCZOS)
+put("wordsolid", big.crop(big.getbbox()), 4, 620)
 put("roads", roads(330, 578), 690, 4)
 for i, name in enumerate(("car", "pin", "flag", "siren", "back", "star", "scooter", "mark")):
     put(name, icon(name), 4 + i % 5 * 134, 340 + i // 5 * 134)

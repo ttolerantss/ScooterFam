@@ -94,8 +94,10 @@ N["MISC::_RELEASE_OUTFIT_COLLECTION"] = function(c) assert(not G.outfits[c].free
 function outfits_left() local n = 0 for _, o in ipairs(G.outfits) do if not o.freed then n = n + 1 end end return n end
 N["VISE::_SHOW_OBJECTIVE"] = function(b) assert(G.goal == nil, "two goals") G.goal = ffi.string(b) return 8 end
 N["VISE::_CLEAR_OBJECTIVE"] = function() assert(G.goal) G.goal = nil return true end
-N["PAD::IS_CONTROL_PRESSED"] = function(_, a) return G.control ~= nil and G.control[a] == true end
-N["PAD::DISABLE_CONTROL_ACTION"] = function() G.held = G.t end
+N["PAD::IS_CONTROL_PRESSED"] = function(_, a) return G.control ~= nil and G.control[a] == true and not (G.off[a] and not G.reads_off) end
+-- As in the game: an action that is held back reads as not pressed, for the rest of that frame.
+G.off = {}
+N["PAD::DISABLE_CONTROL_ACTION"] = function(_, a) G.held = G.t G.off[a] = true if G.control and G.control[a] and a ~= 0x22A3B800 then G.kept = true end end
 N["PED::IS_PED_RAGDOLL"] = function(e) assert(is_me(e)) return G.fell == true end
 N["ENTITY::IS_ENTITY_IN_AIR"] = function(e) return car(e).air == true end
 N["ENTITY::HAS_ENTITY_COLLIDED_WITH_ANYTHING"] = function(e) return car(e).hit == true end
@@ -165,11 +167,15 @@ function run(seconds)
 	for _ = 1, math.floor(seconds * 20 + 0.5) do
 		G.t, G.panel, G.glass = G.t + 0.05, {}, {}
 		if not G.phone then G.claimed, G.shown = false, nil end
-		tick(0.05)
+		if not G.always_off then G.off = {} end
+		if G.twice then tick(0.025) tick(0.025) else tick(0.05) end
 		assert(G.onto == 0, "drawing was not handed back")
 		G.most = math.max(G.most, #G.panel + #G.glass)
 	end
 end
+-- A button that only the game hears, as the keyboard is with a controller plugged in.
+function game_tap(a) G.control = { [a] = true } run(0.1) G.control = nil run(0.15) end
+function key_tap(k) G.keys[k] = true run(0.1) G.keys[k] = nil run(0.15) end
 function tap(name) G.pad[name] = true run(0.1) G.pad[name] = nil run(0.1) end
 function stop(reason) unload(reason) end
 function open_app() G.phone = true run(1.5) G.pressed = true run(2.2) end

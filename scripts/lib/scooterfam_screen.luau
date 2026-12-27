@@ -80,7 +80,7 @@ function Screen.page(d, page)
 		if Screen.art ~= nil then
 			local a = Art.roads
 			d.image(Screen.art, 0, 0, W, 150, { 255, 255, 255, 0.32 }, { a[1], a[2] + (a[4] - a[2]) * 0.04, a[3], a[2] + (a[4] - a[2]) * 0.3 })
-			art(d, "wordmark", 20, 38, 164, BLACK)
+			art(d, "wordsolid", 20, 30, 190, BLACK) -- without the fine inner line, which breaks up at this size
 		else
 			d.text("Scooter Fam", 20, 52, { size = 36, face = "heavy", color = BLACK })
 		end

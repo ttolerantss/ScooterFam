@@ -2,7 +2,7 @@
 
 A story mode job for GTA VI, on your phone. You are the one who fetches the cars: go in service, ride your scooter to a parked car, get it out of there, bring it in, and get paid.
 
-**Version 0.2.0 is an early build.** In the game, 0.1.1 went through a whole job: route, car, pay and the next job. What is new in 0.2.0 has not been seen in the game yet, only tested outside it (see below): the app on the phone's own screen, tricks, damage and repair, ratings, the other helmet and the scooter's paint. It pays real game money: back up your save first.
+**Version 0.2.1 is an early build.** In the game, 0.1.1 went through a whole job: route, car, pay and the next job. 0.2.0 showed the app on the phone's own screen, but its first page did not hear the buttons; 0.2.1 repairs that. The rest has not been seen in the game yet, only tested outside it (see below): that repair, tricks, damage and repair, ratings, the other helmet and the scooter's paint. It pays real game money: back up your save first.
 
 *Scooter Fam is a fan-made mod. It has nothing to do with the game's own Scooter Bros app, which keeps working as it is.*
 
@@ -37,7 +37,7 @@ A tenth of the car's health is free. Past that, points and pay go down, to half 
 
 Each job gets one to five stars, and the app shows your average. A car brought in whole is four stars, and 400 points of tricks make it five. Damage takes stars away. A car you had and lost is one star. The rating does not change what jobs pay. The app shows no name or picture of you, as you may play as anyone.
 
-In the app, up and down choose, A (Enter) does it, B (Backspace) closes. No other button is used.
+In the app, up and down choose, A (Shift or Enter) does it, B (R or Backspace) closes. No other button is used.
 
 The shift ends when you die, are arrested, switch character, load a save, or a cutscene starts.
 
@@ -54,7 +54,7 @@ To remove it, go off duty, save, close the game and delete the same files.
 ## Not known yet
 
 - Whether the app shows on the phone's own screen. In a car, where no phone is in the hand, it is laid over the picture instead.
-- Which of the helmet's two styles is the branded one. 0.1.1 wore the plain one, so 0.2.0 tries the other.
+- Which of the helmet's two styles is the branded one. 0.1.1 wore the plain one, so 0.2 tries the other.
 - What the scooter's paint looks like. The game has no Scooter Bros scooter, so it is painted teal and black.
 - Whether the points for tricks feel right, and whether a repair at a shop is noticed.
 - Whether the scooter lies well in each trunk, bed and van.

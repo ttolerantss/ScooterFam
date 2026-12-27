@@ -257,6 +257,30 @@ function S.buttons()
 	-- the game's own way to hear a controller
 	G.control = { [0x22A3B800] = true } run(0.2) G.control = nil check("B through the game's buttons", #G.glass == 0)
 end
+local A, B, DOWN = 0x43DBF61F, 0x22A3B800, 0x4403F97F
+function S.game_buttons() -- only the game hears the buttons, and the app holds them back
+	open_app() game_tap(A) run(1) check("select starts the shift", G.look == "own+helmet")
+	run(8) game_tap(DOWN) game_tap(A) run(0.5) check("down, then select", said("Given up") ~= nil)
+	game_tap(B) run(0.5) check("back closes it", #G.glass == 0 and G.phone)
+end
+function S.twice() -- two ticks in one frame: the second one hears nothing, which must not count as letting go
+	G.twice = true
+	on_duty() run(8) local goal = G.goal open_app()
+	G.control = { [A] = true } run(1.5) G.control = nil run(0.2)
+	check("one long press is one press", G.goal == goal and G.look == "own+helmet")
+	game_tap(B) run(0.5) check("back closes it", #G.glass == 0)
+end
+function S.keys()
+	open_app() key_tap("SHIFT") run(1) check("shift selects", G.look == "own+helmet")
+	key_tap("R") run(0.5) check("R goes back", #G.glass == 0)
+	run(1) open_app() key_tap("BACKSPACE") run(0.5) check("so does backspace", #G.glass == 0)
+end
+function S.never_stuck() -- held-back buttons cannot be read at all: they are let go after a while
+	G.always_off = true
+	open_app() game_tap(B) check("not heard at first", #G.glass > 0)
+	run(7) G.off = {}
+	game_tap(B) run(0.5) check("then back works", #G.glass == 0)
+end
 function S.pages() -- every place and car fits on the page
 	local Screen, Draw, Cars = require("scooterfam_screen"), require("ui_kit_draw"), require("scooterfam_cars")
 	Draw.begin_frame()

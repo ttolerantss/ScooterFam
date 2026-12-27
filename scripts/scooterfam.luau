@@ -1,8 +1,8 @@
--- SCOOTER FAM 0.2.0: go in service, get a parked car assigned, ride there on your scooter, get the car out, bring it in,
+-- SCOOTER FAM 0.2.1: go in service, get a parked car assigned, ride there on your scooter, get the car out, bring it in,
 -- get paid, take the scooter out of the back, and wait for the next one. Tricks on the way and a whole car make your rating.
 -- For VISE Luau, story mode only.
 --
--- The tile "Scooter Fam" opens the app on the phone in your hand. Up and down choose, A (Enter) does it, B (Backspace) closes it.
+-- The tile "Scooter Fam" opens the app on the phone in your hand. Up and down choose, A (Shift or Enter) does it, B (R or Backspace) closes it.
 -- Nothing else is on a button: you take the scooter by walking to the back of the car.
 -- The loop itself is lib/cat_and_mouse.luau, which other mods can use too. This file only says what happens in it.
 --
@@ -459,7 +459,8 @@ end
 local MENU = { UP = { 0x911CB09E, 0x0DC15ADD, 0x6319DB71 }, DOWN = { 0x4403F97F, 0xB1DA5574, 0x05CA7C52 },
 	A = { 0x43DBF61F, 0x37933367, 0xC7B5340A }, B = { 0x308588E6, 0x22A3B800, 0x156F7119 } }
 local PADS = { UP = "DPAD_UP", DOWN = "DPAD_DOWN", A = "A", B = "B" }
-local KEYS = { UP = "UP", DOWN = "DOWN", A = "ENTER", B = "BACKSPACE" }
+-- With VODKA's own keys, shift selects and R goes back on the phone.
+local KEYS = { UP = { "UP" }, DOWN = { "DOWN" }, A = { "ENTER", "SHIFT" }, B = { "BACKSPACE", "R" } }
 -- What the same buttons do on foot: phone, radar, holster, sprint, jump, crouch, hit, reload. Held back while the app is open.
 -- The list is Patchbay's, by way of PROBER.
 local HELD = { 0x4CF871D0, 0xBD38566B, 0x0F39B3D4, 0x972F8D1E, 0xE8342FF2, 0x580C4473, 0xF1301666, 0xD9D0E1C0, 0x8FFC75D6, 0xCEFD9220,
@@ -473,17 +474,58 @@ local PHONE = { 0x911CB09E, 0x0DC15ADD, 0x6319DB71, 0x4403F97F, 0xB1DA5574, 0x05
 	0xFBD7B3E6, 0xA4DB0458, 0x6DB8C62F, 0xD596CFB0, 0x771D6E13, 0x7C0162C0, 0xCBD5B26E, 0xE624C062, 0xE885EF16,
 	0x110AD1D2, 0x91E9231C, 0x17BEC168 }
 
-local was = {}
-local function press(name)
-	local down = vise.input.is_down(KEYS[name]) == true or type(vise.input.pad_is_down) == "function" and vise.input.pad_is_down(PADS[name]) == true
-	if not down then
-		for _, action in ipairs(MENU[name]) do
-			if yes("PAD::IS_CONTROL_PRESSED", "i32,u32->b", 0, action) then down = true break end
-		end
+-- How a button is heard at this moment, or nil.
+local function heard_by(name)
+	for _, key in ipairs(KEYS[name]) do if vise.input.is_down(key) == true then return "the keyboard" end end
+	if type(vise.input.pad_is_down) == "function" and vise.input.pad_is_down(PADS[name]) == true then return "the controller" end
+	for _, action in ipairs(MENU[name]) do
+		if yes("PAD::IS_CONTROL_PRESSED", "i32,u32->b", 0, action) then return "the game" end
 	end
-	local new = down and was[name] == false
-	was[name] = down
-	return new
+	return nil
+end
+
+-- was: which buttons are down. seen: when each was last heard. quiet: since when none was. sure: one was heard while held back.
+local buttons = { was = {}, seen = {}, quiet = 0, sure = false, told = {} }
+local LET_GO = 0.08 -- seconds; the game can tick twice in a frame, and the second time a held-back button is not heard
+
+-- What is down now counts as already pressed.
+local function settle()
+	for name in pairs(KEYS) do buttons.was[name], buttons.seen[name] = true, clock end
+	buttons.quiet = clock
+end
+
+local function hold_back(phone_too)
+	for _, action in ipairs(HELD) do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false) end
+	if not phone_too then return end
+	for _, action in ipairs(PHONE) do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false) end
+end
+
+-- Reads the buttons and then keeps them from the game. In this order: the game says "not pressed" of what is held back.
+-- Returns what was newly pressed, and whether anything is down. Should nothing be heard for a while, the phone gets its buttons
+-- back, so that you can never be stuck in the app.
+local function read_buttons()
+	local new, any = {}, false
+	local loose = not buttons.sure and clock - buttons.quiet > 6
+	for name in pairs(KEYS) do
+		local how = heard_by(name)
+		if how ~= nil then
+			buttons.seen[name] = clock
+			if not buttons.told[name .. how] then
+				buttons.told[name .. how] = true
+				log(name .. " heard from " .. how .. (loose and ", only once the phone had its buttons back" or ""))
+			end
+		end
+		local down = how ~= nil or buttons.was[name] and clock - buttons.seen[name] < LET_GO
+		new[name] = down and not buttons.was[name]
+		if new[name] then
+			buttons.quiet = clock
+			if not loose then buttons.sure = true end
+		end
+		buttons.was[name] = down
+		any = any or down
+	end
+	hold_back(not loose)
+	return new, any
 end
 
 local function phone_open()
@@ -525,34 +567,22 @@ end
 
 local function close()
 	claim(false)
-	app.open, app.pieces, was = false, nil, {}
+	app.open, app.pieces = false, nil
 	app.rest = clock + 0.3 -- the button that closed it must do nothing on the phone or in the game
 end
 
 local function open()
-	app.open, app.since, app.selected, app.away, app.next, app.rest, was = true, clock, 1, nil, 0, nil, {}
+	app.open, app.since, app.selected, app.away, app.next, app.rest = true, clock, 1, nil, 0, nil
+	settle()
 	Screen.art = Draw.picture("scooterfam/art.png", "scooterfam_art")
 	claim(true)
-end
-
-local function hold_back()
-	for _, list in ipairs({ HELD, PHONE }) do
-		for _, action in ipairs(list) do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false) end
-	end
-end
-
-local function any_down()
-	for name, key in pairs(KEYS) do
-		if vise.input.is_down(key) == true or type(vise.input.pad_is_down) == "function" and vise.input.pad_is_down(PADS[name]) == true then return true end
-	end
-	return false
 end
 
 local function run_app()
 	if not app.open then
 		if app.rest ~= nil then
-			hold_back()
-			if clock > app.rest and not any_down() then app.rest = nil end
+			local _, any = read_buttons()
+			if clock > app.rest and (not any or clock > app.rest + 3) then app.rest = nil end
 		end
 		return
 	end
@@ -560,8 +590,8 @@ local function run_app()
 	if phone_open() then app.away = nil else app.away = app.away or clock end
 	if app.away ~= nil and clock - app.away > 0.3 then return close() end
 	claim(true)
-	hold_back()
-	local up, down, go, back = press("UP"), press("DOWN"), press("A"), press("B")
+	local new = read_buttons()
+	local up, down, go, back = new.UP, new.DOWN, new.A, new.B
 	if back then return close() end
 	if clock - app.since < 0.9 then return end
 	if app.splash then app.splash, app.next = false, 0 end
@@ -701,4 +731,4 @@ vise.on_unload(function(reason)
 	if tile.id ~= nil then pcall(vise.gameui.phone.app_remove, tile.id) end
 end)
 
-log("0.2.0 ready: " .. #Places.pickups .. " job places, " .. #Places.dropoffs .. " drop-offs, " .. #Cars .. " cars")
+log("0.2.1 ready: " .. #Places.pickups .. " job places, " .. #Places.dropoffs .. " drop-offs, " .. #Cars .. " cars")
