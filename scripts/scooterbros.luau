@@ -1,4 +1,4 @@
--- SCOOTERBROS RETRIEVAL 0.1.0: go in service, get a parked car assigned, ride there on your scooter, get the car out, bring it in,
+-- SCOOTERBROS RETRIEVAL 0.1.1: go in service, get a parked car assigned, ride there on your scooter, get the car out, bring it in,
 -- get paid, take the scooter out of the back, and wait for the next one. For VISE Luau, story mode only.
 --
 -- The tile "SB Retrieval" on the phone opens the app. Up and down choose, A (Enter) does it, B (Backspace) closes it.
@@ -17,7 +17,8 @@ local Places = require("scooterbros_places")
 local Cars = require("scooterbros_cars")
 
 local LABEL = "SB Retrieval" -- the name under the tile. The game's own app is "Scooter Bros"
-local GPS_SLOT = 4 -- the player's own waypoint is in slot 0
+-- The game has four route slots, 0 to 3, and does not check: 4 crashed it (0.1.0). 0 is the player's waypoint, 1 the missions'.
+local GPS_SLOT = 3
 
 -- What a job pays, from the smallest of its kind to the biggest, and what comes with it.
 local KINDS = {
@@ -521,4 +522,4 @@ vise.on_unload(function(reason)
 	if tile.id ~= nil then pcall(vise.gameui.phone.app_remove, tile.id) end
 end)
 
-log("0.1.0 ready: " .. #Places.pickups .. " job places, " .. #Places.dropoffs .. " drop-offs, " .. #Cars .. " cars")
+log("0.1.1 ready: " .. #Places.pickups .. " job places, " .. #Places.dropoffs .. " drop-offs, " .. #Cars .. " cars")

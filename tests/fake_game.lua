@@ -124,7 +124,7 @@ vise = {
 }
 package.preload.world_nav = function()
 	return { COLORS = { YELLOW = 1, OBJECTIVE = 2 }, BlipTracker = { new = function() return {
-		add_coord_blip = function(_, x, y, z, o) assert(o.gps_slot == 4) G.blips = { { x, y, z } } return 1 end, cleanup = function() G.blips = {} return 0 end, tick = function() end } end } }
+		add_coord_blip = function(_, x, y, z, o) assert(o.gps_slot == 2 or o.gps_slot == 3, "a route slot that the game does not have, or that is not ours") G.blips = { { x, y, z } } return 1 end, cleanup = function() G.blips = {} return 0 end, tick = function() end } end } }
 end
 function start(folder, vise_lib)
 	G.folder = folder

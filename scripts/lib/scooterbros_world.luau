@@ -239,7 +239,7 @@ end
 
 local function size(ent)
 	local ok, key = kit.call("ENTITY::GET_ENTITY_MODEL", "h->u64", ent)
-	local lo, hi = buffer.create(24), buffer.create(24)
+	local lo, hi = buffer.create(64), buffer.create(64)
 	if not ok or not kit.call("MISC::GET_MODEL_DIMENSIONS", "u64,buf,buf->", key, lo, hi) then return nil end
 	-- A vector takes 8 bytes for each number, or 4: the one that gives the size of a car is right.
 	for _, step in ipairs({ 8, 4 }) do
@@ -284,7 +284,7 @@ function World.unstash_scooter(car, ent)
 	local x, y, z, h = World.beside(car, 0.9, World.back_of(car) - 1.2, 0)
 	if x == nil then return false end
 	kit.call("ENTITY::DETACH_ENTITY", "h,b,b->", ent, false, false)
-	kit.call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", "h,v3,b,b,b,f32->", ent, x, y, z + 0.2, false, false, false, 0)
+	kit.call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", "h,v3,b,b,b,f32->", ent, x, y, z + 0.2, false, true, true, -1)
 	kit.call("ENTITY::SET_ENTITY_HEADING", "h,f32->", ent, h + math.pi)
 	kit.call("ENTITY::SET_ENTITY_COLLISION", "h,b,b,b->", ent, true, true, false)
 	kit.call("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY", "h,b,i32,b->b", ent, true, 0, true)

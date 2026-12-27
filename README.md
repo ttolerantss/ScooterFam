@@ -2,7 +2,7 @@
 
 A story mode job for GTA VI, on your phone. The game's Scooter Bros bring you your car. Here you are the Bro: go in service, ride your scooter to a parked car, get it out of there, bring it in, and get paid.
 
-**Version 0.1.0 has not run in the game.** It is tested outside it only (see below). It pays real game money: back up your save first.
+**Version 0.1.1 is an early build.** In the game, 0.1.0 opened from the phone and put the helmet on, then crashed at the first job (a wrong route slot, fixed in 0.1.1). Everything after that is tested outside the game only (see below). It pays real game money: back up your save first.
 
 *ScooterBros is a working title. The game has an app called Scooter Bros, so the tile of this one says **SB Retrieval**.*
 
