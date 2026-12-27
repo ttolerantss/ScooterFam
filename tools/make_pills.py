@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FONT = ImageFont.truetype("verdana.ttf", 110)
 version = re.search(r'log\("([\d.]+) ready', (ROOT / "scripts/scooterfam.luau").read_text(encoding="utf8"))[1]
 PILLS = {"version": ("version", version, "22e8cd", "#0b0b0f"), "game": ("GTA VI", "1.0.2.1", "7a45c4", "#fff"), "vise": ("VISE", "0.9.8", "2a7fff", "#fff"),
-         "mode": ("mode", "story only", "5fae6e", "#fff"), "status": ("status", "early build", "efb73e", "#0b0b0f")}
+         "mode": ("mode", "story only", "5fae6e", "#fff"), "status": ("status", "early build", "efb73e", "#0b0b0f"), "license": ("license", "MIT", "ff8ab5", "#0b0b0f")}
 
 folder = ROOT / "assets/pills"
 folder.mkdir(parents=True, exist_ok=True)
