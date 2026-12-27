@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="#not-known-yet"><img src="assets/pills/version.svg" alt="Version 0.2.1"></a>
+  <a href="#not-known-yet"><img src="assets/pills/version.svg" alt="Version"></a>
   <a href="#install"><img src="assets/pills/game.svg" alt="GTA VI 1.0.2.1"></a>
   <a href="#install"><img src="assets/pills/vise.svg" alt="VISE 0.9.8"></a>
   <a href="#how-it-goes"><img src="assets/pills/mode.svg" alt="Story mode only"></a>
