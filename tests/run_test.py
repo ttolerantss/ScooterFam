@@ -81,7 +81,7 @@ if len(sys.argv) > 1:
     lua = Lua(3)
     shots = [
         ("splash", "open_app() close_app() G.phone=true run(1.5) G.pressed=true run(0.6)", "glass"), ("off", "run(1.5)", "glass"),
-        ("waiting", "tap('A') run(1)", "glass"), ("job", "run(9)", "glass"),
+        ("waiting", "tap('A') run(1) open_app()", "glass"), ("job", "run(9)", "glass"),
         ("trick", "close_app() local i, c = find('scooter') G.ride = i c.speed = 7 run(1) c.air = true run(1.2) c.air = false run(0.6)", "panel"),
         ("car", "G.ride = nil local b = G.blips[1] G.at = { b[1] + 100, b[2], b[3] } run(4) ID, CAR = find('car') G.at = { b[1] + 20, b[2], b[3] } run(0.3) "
                 "G.ride = ID run(0.5) open_app()", "panel"),

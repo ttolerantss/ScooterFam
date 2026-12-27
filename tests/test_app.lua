@@ -47,7 +47,7 @@ function S.whole()
 	check("the app is on the phone's own screen, and nowhere else", #G.glass > 50 and #G.panel == 0 and G.shown == 101 and G.phone and G.claimed)
 	check("the tries are written down", G.stored.try_glass == 1)
 	tap("A") run(4)
-	check("the app stays on the phone when you go in service", #G.glass > 50 and G.shown == 101)
+	check("the phone goes away when you go in service", not G.phone and #G.glass + #G.panel == 0 and G.shown == nil and not G.claimed)
 	run(6) check("and all went well", G.stored.try_glass == 0 and G.stored.try_paint == 0 and G.stored.no_glass == 0)
 	close_app()
 	check("the phone has its own screen back", #G.glass == 0 and G.shown == nil and not G.claimed and G.surfaces[1] == false)
@@ -200,7 +200,7 @@ function S.worker_trouble()
 	G.refuse_worker = true on_duty() plain("refused") G.refuse_worker = nil
 	G.worker_wears = { "0x44e21c9011111111" } on_duty() run(5) plain("bareheaded") G.worker_wears = nil
 	G.slow_worker = 8 on_duty() run(10) plain("too late, and sent away all the same") G.slow_worker = nil
-	open_app() choose(1) run(0.3) tap("DPAD_UP") tap("A") run(4) check("off duty before they came", G.look == "own" and G.worker == nil and outfits_left() == 0)
+	G.slow_worker = 5 on_duty() open_app() tap("DPAD_UP") tap("A") run(10) check("off duty before they came", G.look == "own" and G.worker == nil and outfits_left() == 0)
 end
 function S.wrecked()
 	on_duty() local id, c = fetch() c.dead = true run(0.3)
@@ -239,7 +239,7 @@ end
 function S.no_outfit() G.no_outfit = true on_duty() run(8) check("work without clothes calls", G.look == "own" and G.goal ~= nil) end
 function S.woman() G.male = false on_duty() check("her helmet", G.look == "own+helmet") end
 function S.lap() -- quick off and on again, before the clothes have loaded
-	open_app() choose(1) run(0.2) tap("DPAD_UP") tap("A") run(3)
+	open_app() choose(1) run(0.2) G.dead = true run(3)
 	check("never half dressed", G.look == "own" and outfits_left() == 0)
 end
 function S.no_cars()
@@ -273,7 +273,7 @@ function S.buttons()
 	open_app() check("open", #G.glass > 0) tap("B") check("B closes it, and the phone stays", #G.glass == 0 and G.phone)
 	check("the button does not reach the phone", G.t - G.held < 0.3) run(1) local at = G.held run(1) check("then the buttons are free", G.held == at)
 	G.phone = false run(1) open_app() G.phone = false run(0.5) check("away with the phone, away with the app", #G.glass + #G.panel == 0 and not G.claimed)
-	G.phone = true run(1.2) G.pad.A = true G.pressed = true run(2.5) check("A held from the tile chooses nothing", G.goal == nil and G.look == "own") G.pad.A = nil run(0.1) tap("A") run(3) check("pressed anew it does", G.look == "own+helmet")
+	G.phone = true run(1.2) G.pad.A = true G.pressed = true run(2.5) check("A held from the tile chooses nothing", G.goal == nil and G.look == "own") G.pad.A = nil run(0.1) tap("A") run(3) check("pressed anew it does", G.look == "own+helmet") open_app()
 	G.claimed = false run(0.2) check("the home screen is claimed again when it was rebuilt", G.claimed == true)
 	-- the game's own way to hear a controller
 	G.control = { [0x22A3B800] = true } run(0.2) G.control = nil check("B through the game's buttons", #G.glass == 0)
@@ -281,7 +281,7 @@ end
 local A, B, DOWN = 0x43DBF61F, 0x22A3B800, 0x4403F97F
 function S.game_buttons() -- only the game hears the buttons, and the app holds them back
 	open_app() game_tap(A) run(1) check("select starts the shift", G.look == "own+helmet")
-	run(8) game_tap(DOWN) game_tap(A) run(0.5) check("down, then select", said("Given up") ~= nil)
+	run(8) open_app() game_tap(DOWN) game_tap(A) run(0.5) check("down, then select", said("Given up") ~= nil)
 	game_tap(B) run(0.5) check("back closes it", #G.glass == 0 and G.phone)
 end
 function S.twice() -- two ticks in one frame: the second one hears nothing, which must not count as letting go
@@ -290,6 +290,17 @@ function S.twice() -- two ticks in one frame: the second one hears nothing, whic
 	G.control = { [A] = true } run(1.5) G.control = nil run(0.2)
 	check("one long press is one press", G.goal == goal and G.look == "own+helmet")
 	game_tap(B) run(0.5) check("back closes it", #G.glass == 0)
+end
+function S.phone_away()
+	open_app() G.pad.A = true run(1.5) check("not while the button is still held", G.phone and G.backs == nil and #G.glass == 0)
+	G.pad.A = nil run(1) check("then the phone goes away", not G.phone and logged("the phone is put away"))
+	local backs = G.backs run(3) check("and back is let go", G.backs == backs) local at = G.held run(1) check("the buttons are free", G.held == at)
+	open_app() local n = count_cars("scooter") G.at = { -1200, -1300, 3 } tap("A") run(2) check("so it is for a new scooter", not G.phone)
+	open_app() tap("DPAD_DOWN") tap("A") run(1.5) check("but not for the rest", G.phone)
+end
+function S.phone_stays()
+	G.stuck_phone = true open_app() tap("A") run(5) check("it is not tried for ever", G.phone and logged("the phone did not go away"))
+	local at, backs = G.held, G.backs run(2) check("and you have your buttons", G.held == at and G.backs == backs and G.look == "own+helmet")
 end
 function S.keys()
 	open_app() key_tap("SHIFT") run(1) check("shift selects", G.look == "own+helmet")

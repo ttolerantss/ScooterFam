@@ -15,13 +15,13 @@
 
 A story mode job for GTA VI, on your phone. You are the one who fetches the cars: go in service, ride your scooter to a parked car, get it out of there, bring it in, and get paid.
 
-**Version 0.2.2 is an early build.** In the game, 0.2.1 showed the app on the phone's own screen, took the buttons, and went through three jobs with pay, trick points and ratings. New in 0.2.2 and not seen in the game yet: the helmet is the one the game's own Scooter Bros workers wear. It pays real game money: back up your save first.
+**Version 0.2.3 is an early build.** The app on the phone, the helmet, whole jobs with pay, trick points and ratings have all been seen working in the game. New in 0.2.3 and only tested outside it: the phone goes away by itself when you go in service or ask for a new scooter. It pays real game money: back up your save first.
 
 *Scooter Fam is a fan-made mod. It has nothing to do with the game's own Scooter Bros app, which keeps working as it is.*
 
 ## How it goes
 
-1. Open **Scooter Fam** on your phone and choose **Go In Service**. You get the helmet, and a scooter beside you.
+1. Open **Scooter Fam** on your phone and choose **Go In Service**. Your phone goes away, and you get the helmet and a scooter beside you.
 2. A job comes in: a car, and a numbered place. Follow the route.
 3. Get in the car and drive it out. Cars at gang hideouts have a loud alarm. Taking one from a police impound costs you a star, and nobody takes the car until you have lost it.
 4. Park at the drop-off. You are paid at once.
@@ -67,13 +67,13 @@ To remove it, go off duty, save, close the game and delete the same files.
 ## Not known yet
 
 - How the app looks in a car. No phone is in the hand there, so it is laid over the picture instead of being on the phone's own screen.
-- Whether the helmet comes out right. A worker is made out of sight behind you for a moment, their helmet is read and put on you, and they are gone again. If that fails you get a plain black one.
+- Whether you ever see the worker. The helmet is that of the game's own Scooter Bros workers: one is made out of sight behind you for a moment, their helmet is read and put on you, and they are gone again. If that fails you get a plain black one.
 - What the scooter's paint looks like. The game has no Scooter Bros scooter, so it is painted teal and black.
 - Whether the points for tricks feel right, and whether a repair at a shop is noticed.
 - Whether the scooter lies well in each trunk, bed and van.
 - Whether every place can be driven out of, and what the gangs' own guards do.
 - A mission that starts without a cutscene does not end the shift. Go off duty before a mission.
-- Up on the D-pad opens the phone and down switches the HUD in the game. Both are held back while the app is open, which is not seen to work yet.
+- Up on the D-pad opens the phone and down switches the HUD in the game. Both are held back while the app is open.
 - If the game goes down in the first seconds of drawing on the phone, painting a scooter or making a worker, that part stays off from then on. To try it again, set `no_glass`, `no_paint` or `no_worker` to 0 in `scripts\.data\scooterfam.json` with the game closed.
 - If the game saves while you wear the helmet, it may still be on after loading. Change once in the wardrobe.
 

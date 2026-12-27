@@ -104,6 +104,8 @@ N["PAD::IS_CONTROL_PRESSED"] = function(_, a) return G.control ~= nil and G.cont
 -- As in the game: an action that is held back reads as not pressed, for the rest of that frame.
 G.off = {}
 N["PAD::DISABLE_CONTROL_ACTION"] = function(_, a) G.held = G.t G.off[a] = true if G.control and G.control[a] and a ~= 0x22A3B800 then G.kept = true end end
+-- Back closes the phone, unless it is held back in the same frame.
+N["PAD::SET_CONTROL_VALUE_NEXT_FRAME"] = function(_, a, v) assert(v == 1 and not G.claimed) G.backs = (G.backs or 0) + 1 if a == 0x22A3B800 and not G.off[a] and not G.stuck_phone then G.phone = false end return true end
 N["PED::IS_PED_RAGDOLL"] = function(e) assert(is_me(e)) return G.fell == true end
 N["ENTITY::IS_ENTITY_IN_AIR"] = function(e) return car(e).air == true end
 N["ENTITY::HAS_ENTITY_COLLIDED_WITH_ANYTHING"] = function(e) return car(e).hit == true end

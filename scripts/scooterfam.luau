@@ -1,4 +1,4 @@
--- SCOOTER FAM 0.2.2: go in service, get a parked car assigned, ride there on your scooter, get the car out, bring it in,
+-- SCOOTER FAM 0.2.3: go in service, get a parked car assigned, ride there on your scooter, get the car out, bring it in,
 -- get paid, take the scooter out of the back, and wait for the next one. Tricks on the way and a whole car make your rating.
 -- For VISE Luau, story mode only.
 --
@@ -425,11 +425,11 @@ local function page()
 			p.big, p.big_color, p.stars = "New", "off", 0
 			p.message, p.line = "Bring in a car to get rated", "Jobs pay $50 to $1,200"
 		end
-		p.rows = { { "Go In Service", icon = "scooter", do_it = function() shift:start() end } }
+		p.rows = { { "Go In Service", icon = "scooter", away = true, do_it = function() shift:start() end } }
 		return p
 	end
 	-- First the one that does no harm: pressing A once too often must not end a job.
-	p.rows = { { "New Scooter", World.player() == nil or World.riding(World.player()) ~= nil, icon = "scooter", do_it = function() World.bring_scooter() end } }
+	p.rows = { { "New Scooter", World.player() == nil or World.riding(World.player()) ~= nil, icon = "scooter", away = true, do_it = function() World.bring_scooter() end } }
 	if job == nil then
 		p.bar, p.big, p.big_color = "In service", "Looking", "off"
 		p.message = shift.none or "Finding you a car"
@@ -578,7 +578,27 @@ local function open()
 	claim(true)
 end
 
+-- Puts the phone away, so that you can get on the scooter: back, held for a moment as a finger does. (The game's own calls to take
+-- the phone away did not work in PROBER's tests.) First the button that was pressed must be let go, or the phone would hear it.
+local function put_away()
+	local past = clock - app.leaving
+	if not phone_open() then
+		if app.pushed then log("the phone is put away") end
+		app.leaving, app.pushed = nil, nil
+	elseif past > 4 then
+		log("the phone did not go away")
+		app.leaving, app.pushed = nil, nil
+	elseif past < 0.25 then
+		local _, any = read_buttons()
+		if any then app.leaving = math.max(app.leaving, clock - 0.15) end
+	elseif past < 0.4 or past >= 1.6 and past < 1.75 then
+		app.pushed = true
+		for _, action in ipairs(MENU.B) do call("PAD::SET_CONTROL_VALUE_NEXT_FRAME", "i32,u32,f32->b", 0, action, 1.0) end
+	end
+end
+
 local function run_app()
+	if app.leaving ~= nil then return put_away() end
 	if not app.open then
 		if app.rest ~= nil then
 			local _, any = read_buttons()
@@ -599,8 +619,14 @@ local function run_app()
 	if up then app.selected = app.selected - 1 elseif down then app.selected = app.selected + 1 end
 	app.selected = (app.selected - 1) % #p.rows + 1
 	if go and not p.rows[app.selected][2] then
-		p.rows[app.selected].do_it()
+		local row = p.rows[app.selected]
+		row.do_it()
 		app.selected = 1
+		if row.away then
+			close()
+			app.rest, app.leaving = nil, clock
+			return
+		end
 	end
 	if up or down or go then app.next = 0 end
 end
@@ -731,4 +757,4 @@ vise.on_unload(function(reason)
 	if tile.id ~= nil then pcall(vise.gameui.phone.app_remove, tile.id) end
 end)
 
-log("0.2.2 ready: " .. #Places.pickups .. " job places, " .. #Places.dropoffs .. " drop-offs, " .. #Cars .. " cars")
+log("0.2.3 ready: " .. #Places.pickups .. " job places, " .. #Places.dropoffs .. " drop-offs, " .. #Cars .. " cars")
