@@ -1,3 +1,15 @@
+<p align="center">
+  <img src="assets/hero.webp" alt="Scooter Fam" width="100%">
+</p>
+
+<p align="center">
+  <a href="#not-known-yet"><img src="https://img.shields.io/badge/version-0.2.1-22e8cd?style=flat-square&amp;labelColor=0b0b0f" alt="Version 0.2.1"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/GTA%20VI-1.0.2.1-7a45c4?style=flat-square&amp;labelColor=0b0b0f" alt="GTA VI 1.0.2.1"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/VISE-0.9.8-2a7fff?style=flat-square&amp;labelColor=0b0b0f" alt="VISE 0.9.8"></a>
+  <a href="#how-it-goes"><img src="https://img.shields.io/badge/mode-story%20only-5fae6e?style=flat-square&amp;labelColor=0b0b0f" alt="Story mode only"></a>
+  <a href="#not-known-yet"><img src="https://img.shields.io/badge/status-early%20build-efb73e?style=flat-square&amp;labelColor=0b0b0f" alt="Status: early build"></a>
+</p>
+
 # Scooter Fam
 
 A story mode job for GTA VI, on your phone. You are the one who fetches the cars: go in service, ride your scooter to a parked car, get it out of there, bring it in, and get paid.
@@ -43,7 +55,7 @@ The shift ends when you die, are arrested, switch character, load a save, or a c
 
 ## Install
 
-Needs VISE with Luau. With the game closed, copy what is in `scripts` into the `scripts` folder of VODKA:
+Needs VISE with Luau (made with 0.9.8). With the game closed, copy what is in `scripts` into the `scripts` folder of VODKA:
 
 - `scooterfam.luau`
 - the folder `scooterfam` with its two pictures (`tile.png`, `art.png`)
@@ -53,7 +65,7 @@ To remove it, go off duty, save, close the game and delete the same files.
 
 ## Not known yet
 
-- Whether the app shows on the phone's own screen. In a car, where no phone is in the hand, it is laid over the picture instead.
+- How the app looks in a car. No phone is in the hand there, so it is laid over the picture instead of being on the phone's own screen.
 - Which of the helmet's two styles is the branded one. 0.1.1 wore the plain one, so 0.2 tries the other.
 - What the scooter's paint looks like. The game has no Scooter Bros scooter, so it is painted teal and black.
 - Whether the points for tricks feel right, and whether a repair at a shop is noticed.
@@ -70,6 +82,7 @@ To remove it, go off duty, save, close the game and delete the same files.
 - `scooterfam_places.luau` is made by a script from the game's parking bays. Places keep their numbers.
 - `python tests/run_test.py [folder]` plays the app in a pretend game and paints its pages. It needs LuaJIT (`lua51.dll`, by default from OBS Studio), VISE's scripts folder and Pillow for the pictures.
 - The places come from positions in the game's data, so look at that again before this repo is ever made public.
-- No game files are in here. The tile, wordmark, roads and icons are drawn for this mod (`tools/tile.svg`, `tools/make_art.py`); letters come from the running game through VISE.
+- The version is in `scooterfam.luau` twice, and in this file in the pill at the top and the line below it.
+- No game files are in here. The tile, wordmark, roads and icons are drawn for this mod (`tools/tile.svg`, `tools/make_art.py`; `tools/make_logo.py` writes the wordmark to `logo` as SVG); letters come from the running game through VISE.
 
 Credits: [THIRD_PARTY.md](THIRD_PARTY.md).
