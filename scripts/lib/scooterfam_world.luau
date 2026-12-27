@@ -373,10 +373,15 @@ end
 
 ---------------------------------------------------------------- the helmet
 
--- What the game's own Scooter Bros workers wear on their heads ("Motor Helmet 3"): style and item. It comes in two styles. 44E21C90 was
--- seen in the game to be a plain one, so the other goes first.
-local STYLES, HELMETS = { "0x82350D8C", "0x44E21C90" }, { male = "D18B497C", female = "E0FB4903" }
-local wear = nil
+-- The Scooter Bros helmet is taken from a Scooter Bros worker: one is made out of sight, what is on their head is read, and they are
+-- sent away again. If that does not work it is a plain scooter helmet ("Motor Helmet 3": style and item). Both its styles were seen
+-- in the game to be black.
+local STYLES, HELMETS = { "0x44E21C90", "0x82350D8C" }, { male = "D18B497C", female = "E0FB4903" }
+local WORKERS = { male = "s_m_x_aa_scooterbros_00", female = "s_f_x_aa_scooterbros_00" }
+local ON_HEAD = { D18B497C = true, E0FB4903 = true, F5307F75 = true, ["66E7626A"] = true } -- helmets known by their number
+local TAGS = { "helmets", "helmet", "hats" }
+local wear, worker = nil, nil
+World.workers = true
 
 local function release(c) if c ~= nil then kit.call("MISC::_RELEASE_OUTFIT_COLLECTION", "u32->", c) end end
 
@@ -385,9 +390,9 @@ local function collection(ped, add)
 	if not ok or type(c) ~= "number" or c == 0 or c % 65536 == 65535 then return nil end
 	local ok2, copied = kit.call("MISC::_COPY_PED_OUTFIT_TO_COLLECTION", "h,u32->b", ped, c)
 	local fine = ok2 and copied == true
-	if fine and add ~= nil then
-		local ok3, put = kit.call("MISC::_INSERT_OUTFIT_COLLECTION_ITEM", "u32,u64->b", c, add)
-		fine = ok3 and put == true
+	for _, item in ipairs(add or {}) do
+		local ok3, put = kit.call("MISC::_INSERT_OUTFIT_COLLECTION_ITEM", "u32,u64->b", c, item)
+		fine = fine and ok3 and put == true
 	end
 	if fine then
 		local ok4, loads = kit.call("VISE::_LOAD_OUTFIT_COLLECTION", "u32->b", c)
@@ -411,18 +416,140 @@ local function put_on(ped, look)
 	return ok and yes ~= false
 end
 
--- First what you wear now is kept, whole and loaded. Only then does the helmet go on, so that it can always be undone at once.
+-- Whether a piece of clothing goes on the head. The game does not list what a piece is, but it can take out those of a kind.
+local function on_head(item)
+	if ON_HEAD[string.sub(item, -8)] then return true end
+	local ok, c = kit.call("MISC::_REQUEST_OUTFIT_COLLECTION", "->u32")
+	if not ok or type(c) ~= "number" or c == 0 or c % 65536 == 65535 then return false end
+	local ok2, put = kit.call("MISC::_INSERT_OUTFIT_COLLECTION_ITEM", "u32,u64->b", c, item)
+	local yes = false
+	for _, tag in ipairs(TAGS) do
+		if yes or not ok2 or put ~= true then break end
+		local ok3, out = kit.call("MISC::_REMOVE_OUTFIT_COLLECTION_ITEMS_WITH_TAG", "u32,u32->b", c, vise.joaat(tag))
+		yes = ok3 and out == true
+	end
+	release(c)
+	return yes
+end
+
+-- All that somebody wears.
+local function worn(ped)
+	local ok, c = kit.call("MISC::_REQUEST_OUTFIT_COLLECTION", "->u32")
+	if not ok or type(c) ~= "number" or c == 0 or c % 65536 == 65535 then return {} end
+	local out = {}
+	local ok2, copied = kit.call("MISC::_COPY_PED_OUTFIT_TO_COLLECTION", "h,u32->b", ped, c)
+	for i = 0, ok2 and copied == true and 99 or -1 do
+		local ok3, item = kit.call("VISE::_GET_OUTFIT_COLLECTION_ITEM", "i32,i32->u64", c, i)
+		if not ok3 or type(item) ~= "string" or tonumber(string.sub(item, 3), 16) == 0 then break end
+		table.insert(out, "0x" .. string.upper(string.sub(item, 3)))
+	end
+	release(c)
+	return out
+end
+
+-- The worker nearest to a spot.
+local function worker_at(x, y, z, key)
+	local b = buffer.create(16)
+	local ok, found = kit.call("PED::GET_CLOSEST_PED", "v3,f32,b,b,buf,b,b,b,b->b", x, y, z, 6, true, true, b, false, false, false, false)
+	if not ok or found ~= true then return nil end
+	local ped = buffer.readstring(b, 0, 16)
+	if not World.alive(ped) or ped == World.player() then return nil end
+	local ok2, model = kit.call("ENTITY::GET_ENTITY_MODEL", "h->u64", ped)
+	return ok2 and string.upper(tostring(model)) == string.upper(key) and ped or nil
+end
+
+local function send_away()
+	local w = worker
+	worker = nil
+	if w == nil then return end
+	if w.ped ~= nil and w.ours then World.delete(w.ped) end
+	-- One that was asked for and has not come yet must not be left standing there.
+	if w.step == "find" then w.step, w.over = "late", kit.clock() + 10 World.late = w end
+	kit.call("STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED", "u64->", w.key)
+end
+
+local put_on_helmet
+
+local function plain(why)
+	kit.log("no worker's helmet: " .. why)
+	send_away()
+	kit.trying_worker(false)
+	put_on_helmet(1)
+end
+
+local function tend_worker()
+	local l = World.late
+	if l ~= nil then
+		local ped = worker_at(l.x, l.y, l.z, l.key)
+		if ped ~= nil then World.delete(ped) end
+		if ped ~= nil or kit.clock() > l.over then World.late = nil end
+	end
+	local w = worker
+	if w == nil or kit.clock() < w.look then return end
+	local now = kit.clock()
+	w.look = now + 0.2
+	if w.step == "load" then
+		local ok, there = kit.call("STREAMING::HAS_MODEL_LOADED", "u64->b", w.key)
+		if ok and there == true then
+			local ok2, made = kit.call("VISE::_CREATE_PED", "u64,v3,f32->i32", w.key, w.x, w.y, w.z, 0)
+			if not ok2 or made ~= 1 then return plain("they were refused") end
+			w.step, w.since = "find", now
+		elseif now - w.since > 8 then plain("they did not load") end
+	elseif w.step == "find" then
+		w.ped = worker_at(w.x, w.y, w.z, w.key)
+		if w.ped ~= nil then
+			w.ours, w.step, w.since = true, "read", now
+			kit.call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "h,b,b->", w.ped, true, true)
+			kit.call("ENTITY::SET_ENTITY_VISIBLE", "h,b->", w.ped, false)
+		elseif now - w.since > 6 then plain("they did not turn up") end
+	elseif w.step == "read" then
+		if not World.alive(w.ped) then return plain("they are gone") end
+		-- Their clothes come in bit by bit.
+		local all, head = worn(w.ped), {}
+		if #all ~= w.many then w.many = #all return end
+		for _, item in ipairs(all) do if on_head(item) then table.insert(head, item) end end
+		if #head == 0 and now - w.since < 3 then return end
+		if not World.told_worn then
+			World.told_worn = true
+			for i = 1, #all, 10 do kit.log("a worker wears " .. string.gsub(table.concat(all, " ", i, math.min(#all, i + 9)), "0x", "")) end
+		end
+		if #head == 0 then return plain("nothing on their head") end
+		kit.log("on their head: " .. table.concat(head, " "))
+		w.step = "wait"
+		put_on_helmet(0, head)
+	elseif wear == nil then -- it could not be put on at all
+		send_away()
+		kit.trying_worker(false)
+	end
+end
+
 -- Nothing is bought, given or written to your wardrobe.
-function World.helmet_on(from)
+function World.helmet_on()
 	World.helmet_off()
+	local me = World.player()
+	if me == nil then return end
+	local ok, male = kit.call("PED::IS_PED_MALE", "h->b", me)
+	local x, y, z = World.beside(me, 0, -14)
+	if not ok then return end
+	if not World.workers or x == nil then return put_on_helmet(1) end
+	local key = vise.mm3_64(male == true and WORKERS.male or WORKERS.female)
+	local ok2, known = kit.call("STREAMING::IS_MODEL_VALID", "u64->b", key)
+	if not ok2 or known ~= true or not kit.call("STREAMING::REQUEST_MODEL", "u64->", key) then return put_on_helmet(1) end
+	kit.trying_worker(true)
+	worker = { key = key, x = x, y = y, z = z, step = "load", since = kit.clock(), look = 0 }
+end
+
+-- First what you wear now is kept, whole and loaded. Only then does the helmet go on, so that it can always be undone at once.
+-- from: which of the plain ones to begin with, or 0 for the worker's, given in head.
+put_on_helmet = function(from, head)
 	local me = World.player()
 	if me == nil then return end
 	local ok, male = kit.call("PED::IS_PED_MALE", "h->b", me)
 	if not ok then return end
 	local before = collection(me)
-	local with, style = nil, from or 1
+	local with, style = nil, from
 	while before ~= nil do
-		with = collection(me, STYLES[style] .. (male == true and HELMETS.male or HELMETS.female))
+		with = collection(me, style == 0 and head or { STYLES[style] .. (male == true and HELMETS.male or HELMETS.female) })
 		if with ~= nil or style == #STYLES then break end
 		style = style + 1
 	end
@@ -438,17 +565,25 @@ local function tend_helmet()
 	local old, new = ready(wear.before), ready(wear.with)
 	if old ~= nil and new ~= nil and World.alive(wear.ped) then
 		wear.on = put_on(wear.ped, new)
-		kit.log(wear.on and "helmet on, style " .. wear.style or "no helmet: the game did not put it on")
+		kit.log(wear.on and (wear.style == 0 and "the worker's helmet is on" or "helmet on, style " .. wear.style) or "no helmet: the game did not put it on")
 		if not wear.on then World.helmet_off() end
+		if worker ~= nil then
+			send_away()
+			kit.trying_worker(false)
+		end
 	elseif kit.clock() - wear.since > 8 then
 		kit.log("no helmet: style " .. wear.style .. " did not load")
 		local after = wear.style + 1
 		World.helmet_off()
-		if after <= #STYLES then World.helmet_on(after) end
+		if after <= #STYLES then put_on_helmet(after) end
 	end
 end
 
 function World.helmet_off()
+	if worker ~= nil then
+		send_away()
+		kit.trying_worker(false)
+	end
 	local w = wear
 	wear = nil
 	if w == nil then return end
@@ -469,6 +604,7 @@ function World.tick()
 		serve(o)
 		if o.over then table.remove(orders, 1) end
 	end
+	tend_worker()
 	tend_helmet()
 	tend_dress()
 	if #leaving > 0 and kit.clock() >= swept then
@@ -481,5 +617,6 @@ end
 -- For the tests.
 World.count = function() return #orders, #leaving end
 World.wears = function() return wear ~= nil and wear.on end
+World.busy = function() return worker ~= nil or World.late ~= nil end
 
 return World

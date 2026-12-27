@@ -1,4 +1,4 @@
--- SCOOTER FAM 0.2.1: go in service, get a parked car assigned, ride there on your scooter, get the car out, bring it in,
+-- SCOOTER FAM 0.2.2: go in service, get a parked car assigned, ride there on your scooter, get the car out, bring it in,
 -- get paid, take the scooter out of the back, and wait for the next one. Tricks on the way and a whole car make your rating.
 -- For VISE Luau, story mode only.
 --
@@ -34,7 +34,7 @@ local LEAST = 50
 
 local clock = 0
 -- stars and rated: what the rated jobs add up to. try_*: 1 while something is done for the first time, so that a crash is remembered.
-local save = { jobs = 0, earned = 0, stars = 0, rated = 0, best = 0, try_glass = 0, try_paint = 0, no_glass = 0, no_paint = 0 }
+local save = { jobs = 0, earned = 0, stars = 0, rated = 0, best = 0, try_glass = 0, try_paint = 0, no_glass = 0, no_paint = 0, try_worker = 0, no_worker = 0 }
 
 local function write_save() pcall(vise.storage.set, "save", save) end
 
@@ -62,7 +62,7 @@ local function trying(key)
 	end
 end
 
-World.start({ call = call, clock = function() return clock end, log = log, trying = trying("try_paint") })
+World.start({ call = call, clock = function() return clock end, log = log, trying = trying("try_paint"), trying_worker = trying("try_worker") })
 Glass.start({ call = call, alive = World.alive, player = World.player, clock = function() return clock end, log = log, W = Screen.W, H = Screen.H,
 	sprite = Draw.GAME.native, sig = Draw.GAME.sig, most = Draw.GAME.max_per_frame - 30, trying = trying("try_glass") })
 
@@ -689,14 +689,14 @@ do
 end
 
 -- What was being done for the first time when the game went down is not done again.
-for key, off in pairs({ try_glass = "no_glass", try_paint = "no_paint" }) do
+for key, off in pairs({ try_glass = "no_glass", try_paint = "no_paint", try_worker = "no_worker" }) do
 	if save[key] == 1 then
 		save[key], save[off] = 0, 1
 		log("the game went down during " .. key .. ", so that stays off from now on")
 		write_save()
 	end
 end
-Glass.on, World.paint = save.no_glass == 0, save.no_paint == 0
+Glass.on, World.paint, World.workers = save.no_glass == 0, save.no_paint == 0, save.no_worker == 0
 
 local function run_skill(dt)
 	local me = shift:in_service() and World.player() or nil
@@ -718,8 +718,8 @@ end)
 
 vise.on_unload(function(reason)
 	-- A proper end of the session: what was being tried did no harm.
-	if save.try_glass + save.try_paint > 0 then
-		save.try_glass, save.try_paint = 0, 0
+	if save.try_glass + save.try_paint + save.try_worker > 0 then
+		save.try_glass, save.try_paint, save.try_worker = 0, 0, 0
 		write_save()
 	end
 	if reason == "shutdown" then return end
@@ -731,4 +731,4 @@ vise.on_unload(function(reason)
 	if tile.id ~= nil then pcall(vise.gameui.phone.app_remove, tile.id) end
 end)
 
-log("0.2.1 ready: " .. #Places.pickups .. " job places, " .. #Places.dropoffs .. " drop-offs, " .. #Cars .. " cars")
+log("0.2.2 ready: " .. #Places.pickups .. " job places, " .. #Places.dropoffs .. " drop-offs, " .. #Cars .. " cars")

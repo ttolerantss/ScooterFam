@@ -25,7 +25,7 @@ local sets, items = {}, {}
 local N = {}
 N["PLAYER::PLAYER_PED_ID"] = function() return G.me and h(G.me) or NONE end
 local PHONE = h("PHONE")
-N["ENTITY::DOES_ENTITY_EXIST"] = function(e) if e == PHONE then return G.phone and G.hand and (G.car_phone or not G.ride) end return is_me(e) or car(e) ~= nil end
+N["ENTITY::DOES_ENTITY_EXIST"] = function(e) if e == h("W") then return G.worker ~= nil and G.t > G.worker.from end if e == PHONE then return G.phone and G.hand and (G.car_phone or not G.ride) end return is_me(e) or car(e) ~= nil end
 N["ENTITY::GET_ENTITY_COORDS"] = function(e)
 	if is_me(e) then if G.ride then local c = G.cars[G.ride] return c.x, c.y, c.z end return G.at[1], G.at[2], G.at[3] end
 	local c = car(e)
@@ -33,7 +33,7 @@ N["ENTITY::GET_ENTITY_COORDS"] = function(e)
 	return c.x, c.y, c.z
 end
 N["ENTITY::GET_ENTITY_HEADING"] = function(e) return is_me(e) and 0 or car(e).h end
-N["ENTITY::GET_ENTITY_MODEL"] = function(e) if e == PHONE then return 77 end return car(e).key:lower() end
+N["ENTITY::GET_ENTITY_MODEL"] = function(e) if G.worker and e == h("W") then return G.worker.key:lower() end if e == PHONE then return 77 end return car(e).key:lower() end
 N["ENTITY::GET_ENTITY_SPEED"] = function(e) return car(e).speed end
 N["ENTITY::IS_ENTITY_DEAD"] = function(e) if is_me(e) then return G.dead == true end return car(e).dead == true end
 N["ENTITY::IS_ENTITY_A_VEHICLE"] = function(e) return car(e) ~= nil end
@@ -63,19 +63,25 @@ end
 -- The game takes its two values the other way round when G.other_way is set.
 N["ITEMSETS::GET_INDEXED_ITEM_IN_ITEMSET"] = function(i, s) if G.other_way then i, s = s, i end if sets[s] == nil or sets[s][i + 1] == nil then return 0 end table.insert(items, sets[s][i + 1]) return #items end
 N["0x2B1050F111FB3F50"] = function(i) return h(items[i]) end
-N["STREAMING::IS_MODEL_VALID"] = function(k) return not (G.unknown and k == "0X" .. G.unknown) end
+N["STREAMING::IS_MODEL_VALID"] = function(k) if k:find("SCOOTERBROS") then return G.workers == true end return not (G.unknown and k == "0X" .. G.unknown) end
 N["STREAMING::REQUEST_MODEL"] = function() end
 N["STREAMING::HAS_MODEL_LOADED"] = function() return not G.no_models end
 N["STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED"] = function() end
 N["VISE::_CREATE_VEHICLE"] = function(k, x, y, z, turn) if G.refuse then return -1 end local _, c = new_car(k, x, y, z, turn) c.late = G.t + 0.5 return 1 end
-N["ENTITY::SET_ENTITY_AS_MISSION_ENTITY"] = function(e) car(e).ours = true end
+-- A Scooter Bros worker, who comes half a second after being asked for.
+N["VISE::_CREATE_PED"] = function(k, x, y, z) assert(G.worker == nil, "two workers") if G.refuse_worker then return 0 end G.hired = (G.hired or 0) + 1 G.worker = { key = k, at = { x, y, z }, from = G.t + (G.slow_worker or 0.5) } return 1 end
+N["PED::GET_CLOSEST_PED"] = function(x, y, _, r, _, _, b) local w = G.worker if w == nil or G.t <= w.from or math.abs(x - w.at[1]) + math.abs(y - w.at[2]) > r then return false end buffer.writestring(b, 0, h("W")) return true end
+N["ENTITY::SET_ENTITY_VISIBLE"] = function(e, on) assert(e == h("W") and on == false) G.worker.hidden = true end
+N["VISE::_GET_OUTFIT_COLLECTION_ITEM"] = function(c, i) local w = G.outfits[c].worker assert(w, "only the worker is read") return w[i + 1] or "0x0000000000000000" end
+N["MISC::_REMOVE_OUTFIT_COLLECTION_ITEMS_WITH_TAG"] = function(c) return G.outfits[c].only == G.hat end
+N["ENTITY::SET_ENTITY_AS_MISSION_ENTITY"] = function(e) if e == h("W") then return end car(e).ours = true end
 N["VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY"] = function() return true end
 N["VEHICLE::SET_VEHICLE_DOORS_LOCKED"] = function(e, n) assert(n == 1) car(e).open = true end
 N["VEHICLE::GET_VEHICLE_BODY_HEALTH"] = function(e) return car(e).health end
 N["VEHICLE::SET_VEHICLE_ALARM"] = function(e, on) car(e).alarm = on end
 N["VEHICLE::START_VEHICLE_ALARM"] = function(e) assert(car(e).alarm) car(e).loud = true end
 N["VEHICLE::SET_VEHICLE_DOOR_OPEN"] = function(e, n) car(e).doors[n] = true end
-N["ENTITY::DELETE_ENTITY"] = function(b) local e = ffi.string(b, 16) local c = assert(car(e), "deleted twice") assert(c.ours, "not ours to delete") assert(G.ride ~= c.id, "deleted under you") G.cars[c.id] = nil end
+N["ENTITY::DELETE_ENTITY"] = function(b) local e = ffi.string(b, 16) if e == h("W") then assert(G.worker, "sent away twice") G.worker = nil return end local c = assert(car(e), "deleted twice") assert(c.ours, "not ours to delete") assert(G.ride ~= c.id, "deleted under you") G.cars[c.id] = nil end
 N["ENTITY::SET_ENTITY_COLLISION"] = function(e, on) car(e).solid = on end
 N["ENTITY::ATTACH_ENTITY_TO_ENTITY"] = function(e, to, bone, a, b) assert(bone == 0 and b < 0 and not car(e).solid) car(e).on = car(to).id end
 N["ENTITY::DETACH_ENTITY"] = function(e) car(e).on = nil end
@@ -84,8 +90,8 @@ N["ENTITY::SET_ENTITY_HEADING"] = function(e, a) car(e).h = a end
 N["MISC::GET_MODEL_DIMENSIONS"] = function(_, lo, hi) for i, v in ipairs({ 0.9, 2.3, 0.7 }) do ffi.cast("float*", lo + (i - 1) * G.dim)[0] = -v ffi.cast("float*", hi + (i - 1) * G.dim)[0] = v end end
 -- Clothes: a collection is a copy of what is worn, and what was put in.
 N["MISC::_REQUEST_OUTFIT_COLLECTION"] = function() if G.no_outfit then return 0 end table.insert(G.outfits, { t = G.t }) return #G.outfits end
-N["MISC::_COPY_PED_OUTFIT_TO_COLLECTION"] = function(e, c) assert(is_me(e)) G.outfits[c].look = G.look return true end
-N["MISC::_INSERT_OUTFIT_COLLECTION_ITEM"] = function(c, k) local style, item = k:match("^0x(%x%x%x%x%x%x%x%x)(%x+)$") assert(item == (G.male and "D18B497C" or "E0FB4903")) G.style = style if G.no_style == style then return false end G.outfits[c].look = G.outfits[c].look .. "+helmet" G.outfits[c].style = style return true end
+N["MISC::_COPY_PED_OUTFIT_TO_COLLECTION"] = function(e, c) if e == h("W") then G.outfits[c].worker = G.worker_wears or { "0x44e21c9011111111", "0xaabbccddd18b497c" } return true end assert(is_me(e)) G.outfits[c].look = G.look return true end
+N["MISC::_INSERT_OUTFIT_COLLECTION_ITEM"] = function(c, k) if G.outfits[c].look == nil then G.outfits[c].only = k return true end local style, item = k:match("^0x(%x%x%x%x%x%x%x%x)(%x+)$") if k == G.hat then G.style = "hat" G.outfits[c].look = G.outfits[c].look .. "+helmet" return true end assert(item == (G.male and "D18B497C" or "E0FB4903")) G.style = style if G.no_style == style then return false end G.outfits[c].look = G.outfits[c].look .. "+helmet" G.outfits[c].style = style return true end
 N["VISE::_LOAD_OUTFIT_COLLECTION"] = function(c) return G.outfits[c].look ~= nil end
 N["MISC::_GET_APPEARANCE_OF_OUTFIT_COLLECTION"] = function(c) assert(not G.outfits[c].freed) return h("O" .. c) end
 N["MISC::_HAS_OUTFIT_REQUEST_LOADED"] = function(o) local w = G.outfits[tonumber(o:match("%d+"))] if G.slow_style and w.style == G.slow_style then return false end return not G.no_clothes and G.t - G.outfits[tonumber(o:match("%d+"))].t > 1 end

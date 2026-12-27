@@ -51,7 +51,7 @@ function S.whole()
 	run(6) check("and all went well", G.stored.try_glass == 0 and G.stored.try_paint == 0 and G.stored.no_glass == 0)
 	close_app()
 	check("the phone has its own screen back", #G.glass == 0 and G.shown == nil and not G.claimed and G.surfaces[1] == false)
-	check("the helmet is the other style", G.style == "82350D8C")
+	check("without workers it is the plain helmet", G.style == "44E21C90")
 	check("helmet on", G.look == "own+helmet")
 	local s = find("scooter")
 	check("a scooter beside you", s ~= nil and count_cars("scooter") == 1)
@@ -179,8 +179,29 @@ function S.in_car() -- no phone in the hand
 	close_app() check("and gone after", #G.panel == 0)
 end
 function S.no_screen() G.no_target = true open_app() run(8) check("a phone without a screen of its own: over the picture", #G.panel > 50 and #G.glass == 0) end
-function S.style_missing() G.no_style = "82350D8C" on_duty() check("the plain helmet when the other is not there", G.look == "own+helmet" and G.style == "44E21C90") end
-function S.style_slow() G.slow_style = "82350D8C" on_duty() run(12) check("or does not load", G.look == "own+helmet" and G.style == "44E21C90") end
+function S.style_missing() G.no_style = "44E21C90" on_duty() check("the other plain helmet when one is not there", G.look == "own+helmet" and G.style == "82350D8C") end
+function S.style_slow() G.slow_style = "44E21C90" on_duty() run(12) check("or does not load", G.look == "own+helmet" and G.style == "82350D8C") end
+function S.worker()
+	G.workers = true on_duty()
+	check("the worker's own helmet", G.look == "own+helmet" and G.style == "AABBCCDD" and logged("the worker's helmet is on"))
+	check("they are gone again, and were never seen", G.worker == nil and G.hired == 1)
+	check("it is written down that it went well", G.stored.try_worker == 0 and G.stored.no_worker == 0)
+	check("what they wear is in the log", logged("a worker wears 44E21C9011111111 AABBCCDDD18B497C"))
+	open_app() tap("DPAD_UP") tap("A") run(1) check("off duty", G.look == "own" and outfits_left() == 0)
+	tap("A") run(4) check("and on again", G.look == "own+helmet" and G.hired == 2 and G.worker == nil)
+end
+function S.worker_hat() -- a helmet we have no number for is known by its kind
+	G.workers, G.hat = true, "0x1234567855555555" G.worker_wears = { "0x44e21c9011111111", G.hat } on_duty()
+	check("found by its kind", G.style == "hat" and G.look == "own+helmet" and G.worker == nil)
+end
+function S.worker_trouble()
+	local function plain(what) check(what, G.look == "own+helmet" and G.style == "44E21C90" and G.worker == nil and G.stored.try_worker == 0) open_app() tap("DPAD_UP") tap("A") run(1) close_app() check("own clothes", G.look == "own" and outfits_left() == 0) G.style = nil end
+	G.workers = true
+	G.refuse_worker = true on_duty() plain("refused") G.refuse_worker = nil
+	G.worker_wears = { "0x44e21c9011111111" } on_duty() run(5) plain("bareheaded") G.worker_wears = nil
+	G.slow_worker = 8 on_duty() run(10) plain("too late, and sent away all the same") G.slow_worker = nil
+	open_app() choose(1) run(0.3) tap("DPAD_UP") tap("A") run(4) check("off duty before they came", G.look == "own" and G.worker == nil and outfits_left() == 0)
+end
 function S.wrecked()
 	on_duty() local id, c = fetch() c.dead = true run(0.3)
 	check("a wrecked car loses the job", said("The car was wrecked") and G.bank == 1000 and G.look == "own+helmet")
@@ -301,7 +322,7 @@ function S.pages() -- every place and car fits on the page
 end
 -- After the game went down at a first try, that is not tried again.
 function S.after_crash()
-	check("is off", G.stored.no_glass == 1 and G.stored.no_paint == 1 and G.stored.jobs == 7)
+	check("is off", G.stored.no_glass == 1 and G.stored.no_paint == 1 and G.stored.no_worker == 1 and G.stored.jobs == 7)
 	open_app() check("over the picture", #G.panel > 50 and #G.glass == 0) choose(1) run(4)
 	local _, c = find("scooter") check("no paint", c and next(c.mods) == nil)
 end

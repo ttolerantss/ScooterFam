@@ -14,7 +14,7 @@
 
 A story mode job for GTA VI, on your phone. You are the one who fetches the cars: go in service, ride your scooter to a parked car, get it out of there, bring it in, and get paid.
 
-**Version 0.2.1 is an early build.** In the game, 0.1.1 went through a whole job: route, car, pay and the next job. 0.2.0 showed the app on the phone's own screen, but its first page did not hear the buttons; 0.2.1 repairs that. The rest has not been seen in the game yet, only tested outside it (see below): that repair, tricks, damage and repair, ratings, the other helmet and the scooter's paint. It pays real game money: back up your save first.
+**Version 0.2.2 is an early build.** In the game, 0.2.1 showed the app on the phone's own screen, took the buttons, and went through three jobs with pay, trick points and ratings. New in 0.2.2 and not seen in the game yet: the helmet is the one the game's own Scooter Bros workers wear. It pays real game money: back up your save first.
 
 *Scooter Fam is a fan-made mod. It has nothing to do with the game's own Scooter Bros app, which keeps working as it is.*
 
@@ -66,14 +66,14 @@ To remove it, go off duty, save, close the game and delete the same files.
 ## Not known yet
 
 - How the app looks in a car. No phone is in the hand there, so it is laid over the picture instead of being on the phone's own screen.
-- Which of the helmet's two styles is the branded one. 0.1.1 wore the plain one, so 0.2 tries the other.
+- Whether the helmet comes out right. A worker is made out of sight behind you for a moment, their helmet is read and put on you, and they are gone again. If that fails you get a plain black one.
 - What the scooter's paint looks like. The game has no Scooter Bros scooter, so it is painted teal and black.
 - Whether the points for tricks feel right, and whether a repair at a shop is noticed.
 - Whether the scooter lies well in each trunk, bed and van.
 - Whether every place can be driven out of, and what the gangs' own guards do.
 - A mission that starts without a cutscene does not end the shift. Go off duty before a mission.
 - Up on the D-pad opens the phone and down switches the HUD in the game. Both are held back while the app is open, which is not seen to work yet.
-- If the game goes down in the first seconds of drawing on the phone or painting a scooter, that part stays off from then on. To try it again, set `no_glass` or `no_paint` to 0 in `scripts\.data\scooterfam.json` with the game closed.
+- If the game goes down in the first seconds of drawing on the phone painting a scooter or making a worker, that part stays off from then on. To try it again, set `no_glass`, `no_paint` or `no_worker` to 0 in `scripts\.data\scooterfam.json` with the game closed.
 - If the game saves while you wear the helmet, it may still be on after loading. Change once in the wardrobe.
 
 ## For developers
