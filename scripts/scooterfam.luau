@@ -1,4 +1,4 @@
--- SCOOTER FAM 0.2.3: go in service, get a parked car assigned, ride there on your scooter, get the car out, bring it in,
+-- SCOOTER FAM 0.1.0: go in service, get a parked car assigned, ride there on your scooter, get the car out, bring it in,
 -- get paid, take the scooter out of the back, and wait for the next one. Tricks on the way and a whole car make your rating.
 -- For VISE Luau, story mode only.
 --
@@ -757,4 +757,4 @@ vise.on_unload(function(reason)
 	if tile.id ~= nil then pcall(vise.gameui.phone.app_remove, tile.id) end
 end)
 
-log("0.2.3 ready: " .. #Places.pickups .. " job places, " .. #Places.dropoffs .. " drop-offs, " .. #Cars .. " cars")
+log("0.1.0 ready: " .. #Places.pickups .. " job places, " .. #Places.dropoffs .. " drop-offs, " .. #Cars .. " cars")

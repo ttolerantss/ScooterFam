@@ -15,7 +15,7 @@
 
 A story mode job for GTA VI, on your phone. You are the one who fetches the cars: go in service, ride your scooter to a parked car, get it out of there, bring it in, and get paid.
 
-**Version 0.2.3 is an early build.** The app on the phone, the phone going away when you go in service, the helmet, whole jobs with pay, trick points and ratings have all been seen working in the game. See [Not known yet](#not-known-yet) for the rest. It pays real game money: back up your save first.
+**Version 0.1.0 is an early build.** The app on the phone, the phone going away when you go in service, the helmet, whole jobs with pay, trick points and ratings have all been seen working in the game. See [Not known yet](#not-known-yet) for the rest. It pays real game money: back up your save first.
 
 *Scooter Fam is a fan-made mod. It has nothing to do with the game's own Scooter Bros app, which keeps working as it is.*
 
