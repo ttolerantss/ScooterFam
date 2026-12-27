@@ -73,7 +73,7 @@ To remove it, go off duty, save, close the game and delete the same files.
 - Whether every place can be driven out of, and what the gangs' own guards do.
 - A mission that starts without a cutscene does not end the shift. Go off duty before a mission.
 - Up on the D-pad opens the phone and down switches the HUD in the game. Both are held back while the app is open, which is not seen to work yet.
-- If the game goes down in the first seconds of drawing on the phone painting a scooter or making a worker, that part stays off from then on. To try it again, set `no_glass`, `no_paint` or `no_worker` to 0 in `scripts\.data\scooterfam.json` with the game closed.
+- If the game goes down in the first seconds of drawing on the phone, painting a scooter or making a worker, that part stays off from then on. To try it again, set `no_glass`, `no_paint` or `no_worker` to 0 in `scripts\.data\scooterfam.json` with the game closed.
 - If the game saves while you wear the helmet, it may still be on after loading. Change once in the wardrobe.
 
 ## For developers
