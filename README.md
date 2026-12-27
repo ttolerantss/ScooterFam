@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="#not-known-yet"><img src="https://img.shields.io/badge/version-0.2.1-22e8cd?style=flat-square&amp;labelColor=0b0b0f" alt="Version 0.2.1"></a>
-  <a href="#install"><img src="https://img.shields.io/badge/GTA%20VI-1.0.2.1-7a45c4?style=flat-square&amp;labelColor=0b0b0f" alt="GTA VI 1.0.2.1"></a>
-  <a href="#install"><img src="https://img.shields.io/badge/VISE-0.9.8-2a7fff?style=flat-square&amp;labelColor=0b0b0f" alt="VISE 0.9.8"></a>
-  <a href="#how-it-goes"><img src="https://img.shields.io/badge/mode-story%20only-5fae6e?style=flat-square&amp;labelColor=0b0b0f" alt="Story mode only"></a>
-  <a href="#not-known-yet"><img src="https://img.shields.io/badge/status-early%20build-efb73e?style=flat-square&amp;labelColor=0b0b0f" alt="Status: early build"></a>
+  <a href="#not-known-yet"><img src="assets/pills/version.svg" alt="Version 0.2.1"></a>
+  <a href="#install"><img src="assets/pills/game.svg" alt="GTA VI 1.0.2.1"></a>
+  <a href="#install"><img src="assets/pills/vise.svg" alt="VISE 0.9.8"></a>
+  <a href="#how-it-goes"><img src="assets/pills/mode.svg" alt="Story mode only"></a>
+  <a href="#not-known-yet"><img src="assets/pills/status.svg" alt="Status: early build"></a>
 </p>
 
 # Scooter Fam
@@ -82,7 +82,7 @@ To remove it, go off duty, save, close the game and delete the same files.
 - `scooterfam_places.luau` is made by a script from the game's parking bays. Places keep their numbers.
 - `python tests/run_test.py [folder]` plays the app in a pretend game and paints its pages. It needs LuaJIT (`lua51.dll`, by default from OBS Studio), VISE's scripts folder and Pillow for the pictures.
 - The places come from positions in the game's data, so look at that again before this repo is ever made public.
-- The version is in `scooterfam.luau` twice, and in this file in the pill at the top and the line below it.
+- The version is in `scooterfam.luau` twice, and in this file once. Then run `tools/make_pills.py` for the pill at the top.
 - No game files are in here. The tile, wordmark, roads and icons are drawn for this mod (`tools/tile.svg`, `tools/make_art.py`; `tools/make_logo.py` writes the wordmark to `logo` as SVG); letters come from the running game through VISE.
 
 Credits: [THIRD_PARTY.md](THIRD_PARTY.md).
