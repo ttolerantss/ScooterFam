@@ -1,4 +1,4 @@
--- The cars that are fetched, for the ScooterBros retrieval app. This file belongs in scripts/lib.
+-- The cars that are fetched, for the Scooter Fam app. This file belongs in scripts/lib.
 -- Model and names are the game's own. grade: 1 plain, 2 good, 3 dear. stash: where the scooter rides.
 --   trunk  under the lid: put there when the lid opens, so that nothing sticks out on the road
 --   bed    lying in the bed of a pickup

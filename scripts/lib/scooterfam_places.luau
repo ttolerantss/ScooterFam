@@ -1,4 +1,4 @@
--- Where cars are fetched and brought, for the ScooterBros retrieval app. This file belongs in scripts/lib.
+-- Where cars are fetched and brought, for the Scooter Fam app. This file belongs in scripts/lib.
 -- Made by a script from the parking bays of game build 1.0.2.1 (see README.md). Do not edit the numbers by hand.
 -- Every place keeps its number for good: new places go at the end.
 -- bays: x, y, z, heading in radians. The first free one is used.

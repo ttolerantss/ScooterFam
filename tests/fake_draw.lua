@@ -1,6 +1,6 @@
 -- From PROBER (same author). Stands in for VISE's ui_kit_draw, which plain Lua cannot read. Same calls, same pieces, with VISE's own font and shapes.
 local Kit = require("ui_kit_font")
-local Draw = { GAME = { sig = "u64,u32,f32,f32,f32,f32,f32,i32,i32,i32,i32,f32,f32,f32,f32->", max_per_frame = 360 } }
+local Draw = { GAME = { native = "SPRITE", sig = "u64,u32,f32,f32,f32,f32,f32,i32,i32,i32,i32,f32,f32,f32,f32->", max_per_frame = 360 } }
 local state = { backend = nil, record = {}, count = 0, skipped = false }
 Draw.state, Draw.begun = state, 0
 Draw.backend = function() return state.backend end
@@ -13,18 +13,18 @@ for _, f in ipairs(Kit.fonts) do
 	index[f] = {}
 	for i = 1, #f.glyphs, 7 do index[f][f.glyphs[i]] = i end
 end
-local function piece(x, y, w, h, c, r, key, turn)
+local function piece(x, y, w, h, c, r, key, turn, kind)
 	if w <= 0 or h <= 0 then return end
 	c = c or { 255, 255, 255, 1 }
 	state.count = state.count + 1
-	local p = { "piece", x, y, w, h, c[1], c[2], c[3], c[4] or 1, key or "0xA71A5", 7, r[1] / AW, r[2] / AH, r[3] / AW, r[4] / AH, turn or 0 }
+	local p = { kind or "piece", x, y, w, h, c[1], c[2], c[3], c[4] or 1, key or "0xA71A5", 7, r[1] / AW, r[2] / AH, r[3] / AW, r[4] / AH, turn or 0 }
 	if state.backend == "record" then table.insert(state.record, p) else table.insert(G.panel, p) end
 end
 local function shape(name, i)
 	local s = assert(Kit.shapes[name], name)
 	return { s[1] + i, s[2] + i, s[1] + s[3] - i, s[2] + s[4] - i }
 end
-Draw.rect = function(x, y, w, h, c, turn) piece(x, y, w, h, c, shape("white", 2), nil, turn) end
+Draw.rect = function(x, y, w, h, c, turn) piece(x, y, w, h, c, shape("white", 2), nil, turn, "rect") end
 Draw.line = function(x1, y1, x2, y2, thick, c)
 	local len = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
 	Draw.rect((x1 + x2) / 2 - len / 2, (y1 + y2) / 2 - thick / 2, len, thick, c, math.deg(math.atan2(y2 - y1, x2 - x1)))
@@ -38,7 +38,7 @@ Draw.icon = function(name, x, y, w, h)
 	return true
 end
 Draw.picture = function(path, name) assert(io.open(G.folder .. "/" .. path, "rb")):close() return { key = "LOGO", name = name } end
-Draw.image = function(p, x, y, w, h, c) piece(x, y, w, h, c, { 0, 0, AW, AH }, p.key) end
+Draw.image = function(p, x, y, w, h, c, uv) uv = uv or { 0, 0, 1, 1 } piece(x, y, w, h, c, { uv[1] * AW, uv[2] * AH, uv[3] * AW, uv[4] * AH }, p.key, nil, "image") end
 Draw.round_rect = function(x, y, w, h, r, c)
 	r = math.min(r, w / 2, h / 2)
 	local s = Kit.shapes.circle

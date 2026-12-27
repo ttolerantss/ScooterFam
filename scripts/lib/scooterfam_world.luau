@@ -1,15 +1,15 @@
--- ScooterBros retrieval: cars, scooters and the helmet. This file belongs in scripts/lib.
+-- Scooter Fam: cars, scooters and the helmet. This file belongs in scripts/lib.
 --
 -- Finding what is around a spot (a list the game fills with all that is in a box) is the way of Patchbay by abyssalcurse,
 -- and changing clothes through an outfit collection is the way of VISE's wardrobe library by letilav0. Both MIT: THIRD_PARTY.md.
 
-local World = { scooter = nil }
+local World = { scooter = nil, paint = true }
 local kit
 local SCOOTER = "eboost" -- the game's stand-up electric scooter, "FAN-E"
 local NONE = string.rep("\0", 16)
 local floor, sin, cos, sqrt = math.floor, math.sin, math.cos, math.sqrt
 
--- given: call, clock, log
+-- given: call, clock, log, and trying, which is told true before the first scooter is painted and false when that went well
 World.start = function(given) kit = given end
 
 function World.alive(ent)
@@ -94,6 +94,8 @@ local function around(x, y, z, side)
 	if many > 0 and got == 0 then swapped = not swapped end -- the two values the other way round, next time
 	return out
 end
+
+World.around = around
 
 -- Whether a vehicle stands on a spot. nil: it cannot be told.
 function World.taken(x, y, z)
@@ -219,6 +221,74 @@ function World.clear()
 	leaving = {}
 end
 
+---------------------------------------------------------------- how the scooter looks
+
+-- The game has no Scooter Bros scooter: its electric scooters are made for the rental brands Zoot, Blast and Cellerica. So ours gets
+-- the look the shops sell, without the brand, in the paints nearest to the app's teal and black. The paints are parts of the vehicle,
+-- one for each of its four paint slots, and a part goes on once the one in its slot is off. The way is that of Kerosene (MIT).
+local LOOK = 0x5D6ECA10
+local OFF = { 0x3A6BE446, 0xC6F36797, 0x10E76CF8, 0x96322EB7, joaat = "cmn_paint4_colour_black" } -- the Cellerica stickers, and the look's own paints
+local ON = { 0xC8F9DE8D, 0xF4C66348, 0xDF241E6F, 0x715FD87B } -- teal, black, teal, black
+local dressing = {}
+
+local function dress(ent) if World.paint then table.insert(dressing, { ent = ent, step = 1, at = kit.clock() + 0.3 }) end end
+
+local function tend_dress()
+	if World.painted_at ~= nil and kit.clock() - World.painted_at > 5 then
+		World.painted_at = nil
+		kit.trying(false)
+	end
+	local d = dressing[1]
+	if d == nil or kit.clock() < d.at then return end
+	if not World.alive(d.ent) then return table.remove(dressing, 1) end
+	if d.step == 1 then
+		if not World.painted then
+			World.painted, World.painted_at = true, kit.clock()
+			kit.trying(true)
+		end
+		kit.call("VEHICLE::_APPLY_VEHICLE_PRESET_BY_HASH", "h,u32->", d.ent, LOOK)
+	elseif d.step == 2 then
+		for _, item in ipairs(OFF) do kit.call("VEHICLE::_REMOVE_MOD_ITEM_FROM_VEHICLE", "h,u32->", d.ent, item) end
+		kit.call("VEHICLE::_REMOVE_MOD_ITEM_FROM_VEHICLE", "h,u32->", d.ent, vise.joaat(OFF.joaat))
+	else
+		for _, item in ipairs(ON) do kit.call("VEHICLE::_ADD_MOD_ITEM_TO_VEHICLE", "h,u32,b->", d.ent, item, false) end
+		return table.remove(dressing, 1)
+	end
+	d.step, d.at = d.step + 1, kit.clock() + 0.4
+end
+
+---------------------------------------------------------------- what the scooter does
+
+-- What the points are counted from, or nil when you are not on your scooter.
+local passed, look_close = {}, 0
+function World.ride(me)
+	local on = World.riding(me)
+	local ok, fell = kit.call("PED::IS_PED_RAGDOLL", "h->b", me)
+	local s = { riding = on ~= nil and on == World.scooter, fell = ok and fell == true, air = false, speed = 0, heading = 0, close = false }
+	if not s.riding then return s end
+	local ok1, up = kit.call("ENTITY::IS_ENTITY_IN_AIR", "h->b", on)
+	local ok2, speed = kit.call("ENTITY::GET_ENTITY_SPEED", "h->f32", on)
+	s.air, s.speed, s.heading = ok1 and up == true, ok2 and type(speed) == "number" and speed or 0, heading(on)
+	-- Traffic that goes past, near enough to feel it. Looked for five times a second.
+	local now = kit.clock()
+	if s.speed > 4 and now >= look_close then
+		look_close = now + 0.2
+		local x, y, z = World.at(on)
+		for _, ent in ipairs(x ~= nil and World.around(x, y, z, 9) or {}) do
+			if ent ~= on and World.far(on, ent) < 2.6 and now - (passed[ent] or -99) > 10 then
+				local ok3, its = kit.call("ENTITY::GET_ENTITY_SPEED", "h->f32", ent)
+				if ok3 and type(its) == "number" and its > 5 then
+					local ok4, hit = kit.call("ENTITY::HAS_ENTITY_COLLIDED_WITH_ANYTHING", "h->b", on)
+					passed[ent] = now
+					s.close = s.close or not (ok4 and hit == true)
+				end
+			end
+		end
+		for ent, at in pairs(passed) do if now - at > 20 then passed[ent] = nil end end
+	end
+	return s
+end
+
 ---------------------------------------------------------------- the scooter in the car
 
 -- A scooter for you, beside where you stand.
@@ -231,6 +301,7 @@ function World.bring_scooter(done)
 		if ent ~= nil then
 			World.leave(World.scooter, 25)
 			World.scooter = ent
+			dress(ent)
 		end
 		if done then done(ent, why) end
 	end)
@@ -274,6 +345,7 @@ function World.stash_scooter(car, stash, done)
 		local a, b, c, p, r, w = PLACES[stash](World.back_of(car))
 		kit.call("ENTITY::SET_ENTITY_COLLISION", "h,b,b,b->", ent, false, false, false)
 		kit.call("ENTITY::ATTACH_ENTITY_TO_ENTITY", "h,h,i32,v3,v3,b,b,b,b,i32->", ent, car, 0, a, b, c, p, r, w, false, false, false, false, 2)
+		dress(ent)
 		done(ent)
 	end)
 end
@@ -301,8 +373,9 @@ end
 
 ---------------------------------------------------------------- the helmet
 
--- What the game's own Scooter Bros workers wear on their heads: item and style ("Motor Helmet 3").
-local HELMETS = { male = "0x44E21C90D18B497C", female = "0x44E21C90E0FB4903" }
+-- What the game's own Scooter Bros workers wear on their heads ("Motor Helmet 3"): style and item. It comes in two styles. 44E21C90 was
+-- seen in the game to be a plain one, so the other goes first.
+local STYLES, HELMETS = { "0x82350D8C", "0x44E21C90" }, { male = "D18B497C", female = "E0FB4903" }
 local wear = nil
 
 local function release(c) if c ~= nil then kit.call("MISC::_RELEASE_OUTFIT_COLLECTION", "u32->", c) end end
@@ -340,19 +413,24 @@ end
 
 -- First what you wear now is kept, whole and loaded. Only then does the helmet go on, so that it can always be undone at once.
 -- Nothing is bought, given or written to your wardrobe.
-function World.helmet_on()
+function World.helmet_on(from)
 	World.helmet_off()
 	local me = World.player()
 	if me == nil then return end
 	local ok, male = kit.call("PED::IS_PED_MALE", "h->b", me)
 	if not ok then return end
 	local before = collection(me)
-	local with = before ~= nil and collection(me, male == true and HELMETS.male or HELMETS.female) or nil
+	local with, style = nil, from or 1
+	while before ~= nil do
+		with = collection(me, STYLES[style] .. (male == true and HELMETS.male or HELMETS.female))
+		if with ~= nil or style == #STYLES then break end
+		style = style + 1
+	end
 	if with == nil then
 		release(before)
 		return kit.log("no helmet: the outfit could not be made")
 	end
-	wear = { ped = me, before = before, with = with, since = kit.clock(), on = false }
+	wear = { ped = me, before = before, with = with, since = kit.clock(), on = false, style = style }
 end
 
 local function tend_helmet()
@@ -360,11 +438,13 @@ local function tend_helmet()
 	local old, new = ready(wear.before), ready(wear.with)
 	if old ~= nil and new ~= nil and World.alive(wear.ped) then
 		wear.on = put_on(wear.ped, new)
-		kit.log(wear.on and "helmet on" or "no helmet: the game did not put it on")
+		kit.log(wear.on and "helmet on, style " .. wear.style or "no helmet: the game did not put it on")
 		if not wear.on then World.helmet_off() end
 	elseif kit.clock() - wear.since > 8 then
-		kit.log("no helmet: it did not load")
+		kit.log("no helmet: style " .. wear.style .. " did not load")
+		local after = wear.style + 1
 		World.helmet_off()
+		if after <= #STYLES then World.helmet_on(after) end
 	end
 end
 
@@ -390,6 +470,7 @@ function World.tick()
 		if o.over then table.remove(orders, 1) end
 	end
 	tend_helmet()
+	tend_dress()
 	if #leaving > 0 and kit.clock() >= swept then
 		swept = kit.clock() + 0.5
 		local me = World.player()

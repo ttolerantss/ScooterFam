@@ -1,9 +1,9 @@
 -- Plays jobs in the pretend game. SCENE picks one: each runs in a world of its own.
 local Cat = require("cat_and_mouse")
-local Places = require("scooterbros_places")
+local Places = require("scooterfam_places")
 local done = 0
 local function check(name, yes) if not yes then error("FAILED: " .. name .. "\n" .. table.concat(G.logs, "\n"), 0) end done = done + 1 end
-local function on_duty() open_app() choose(1) run(3) end
+local function on_duty() open_app() choose(1) close_app() run(2) end
 local function blip() return assert(G.blips[1], "no blip") end
 local function go(x, y, z) if G.ride then local c = G.cars[G.ride] c.x, c.y, c.z = x, y, z or 3 else G.at = { x, y, z or 3 } end end
 -- To the place, and into the car. Returns the car and what the place is.
@@ -44,12 +44,19 @@ function S.whole()
 	run(5)
 	check("asks nothing before it is opened", G.goal == nil and #G.panel == 0 and G.look == "own")
 	open_app()
-	check("the app opens after the phone is gone", #G.panel > 50 and G.tile == 3)
+	check("the app is on the phone's own screen, and nowhere else", #G.glass > 50 and #G.panel == 0 and G.shown == 101 and G.phone and G.claimed)
+	check("the tries are written down", G.stored.try_glass == 1)
 	tap("A") run(4)
-	check("the app goes away when you go in service", #G.panel == 0)
+	check("the app stays on the phone when you go in service", #G.glass > 50 and G.shown == 101)
+	run(6) check("and all went well", G.stored.try_glass == 0 and G.stored.try_paint == 0 and G.stored.no_glass == 0)
+	close_app()
+	check("the phone has its own screen back", #G.glass == 0 and G.shown == nil and not G.claimed and G.surfaces[1] == false)
+	check("the helmet is the other style", G.style == "82350D8C")
 	check("helmet on", G.look == "own+helmet")
 	local s = find("scooter")
 	check("a scooter beside you", s ~= nil and count_cars("scooter") == 1)
+	local m = G.cars[s].mods
+	check("in teal and black, without stickers", m[1] == 0xC8F9DE8D and m[2] == 0xF4C66348 and m[3] == 0xDF241E6F and m[4] == 0x715FD87B and m[5] == nil)
 	G.ride = s
 	local id, c, place = fetch()
 	check("the old scooter is still there while you are near", G.cars[s] ~= nil)
@@ -78,11 +85,12 @@ function S.whole()
 	end
 	check("eleven jobs", G.stored.jobs == 11)
 	G.ride = nil
-	open_app() local rows = G.panel
+	check("eleven whole cars are 4 stars", G.stored.rated == 11 and math.abs(G.stored.stars - 44) < 0.01)
+	open_app()
 	tap("DPAD_UP") tap("A") run(0.5)
 	check("off duty from the last row", G.look == "own" and G.goal == nil and said("Off duty") ~= nil)
-	tap("B") G.at = { 5000, 5000, 3 } run(3)
-	for id, c in pairs(G.cars) do table.insert(G.logs, string.format("LEFT %s %s at %.0f %.0f, on %s, made %.1f of %.1f, count %d %d", id, c.key, c.x, c.y, tostring(c.on), c.born, G.t, require("scooterbros_world").count())) end
+	close_app() G.at = { 5000, 5000, 3 } run(3)
+	for id, c in pairs(G.cars) do table.insert(G.logs, string.format("LEFT %s %s at %.0f %.0f, on %s, made %.1f of %.1f, count %d %d", id, c.key, c.x, c.y, tostring(c.on), c.born, G.t, require("scooterfam_world").count())) end
 	check("nothing is left in the world", count_cars() == 0 and outfits_left() == 0)
 	check("few enough pieces", G.most <= 340)
 end
@@ -92,7 +100,7 @@ function S.impound()
 	local got = false
 	for _ = 1, 400 do
 		if G.goal and Places.pickups[tonumber(G.goal:match("place (%d+)") or 0)] and Places.pickups[tonumber(G.goal:match("place (%d+)"))].kind == "impound" then got = true break end
-		if G.goal then open_app() choose(1) tap("B") end
+		if G.goal then open_app() choose(2) close_app() end
 		run(1)
 	end
 	check("an impound job comes along", got)
@@ -110,7 +118,69 @@ function S.dents()
 	on_duty() local id, c, place = fetch() c.health = 0 deliver(id, c)
 	local pay = G.bank - 1000
 	check("a wreck that still drives pays half, at least 50", pay >= 50 and pay <= 600)
+	check("and is one star", G.stored.stars == 1 and G.stored.rated == 1)
 end
+local function full_pay() return tonumber(logged("scooterfam: job "):match("%$(%d+)")) end
+function S.scratch()
+	on_duty() local id, c = fetch() c.health = 920 deliver(id, c)
+	check("a scratch costs nothing", G.bank - 1000 == full_pay() and G.stored.stars == 4 and not said("The car is damaged"))
+end
+function S.damaged()
+	on_duty() local id, c = fetch() c.health = 450 run(0.2)
+	check("you are told", said("The car is damaged") ~= nil)
+	deliver(id, c)
+	local pay = G.bank - 1000
+	check("damage costs pay and stars", pay < full_pay() or pay == 50) check("stars", G.stored.stars < 3)
+end
+function S.engine()
+	on_duty() local id, c = fetch() c.engine = 300 run(0.2) check("a broken engine counts too", said("The car is damaged") ~= nil)
+end
+function S.repaired()
+	on_duty() local id, c = fetch() c.health, c.engine = 300, 500 run(1) c.health, c.engine = 1000, 1000 run(0.2)
+	check("a repair is noticed", said("Good as new") ~= nil)
+	deliver(id, c) check("and wins all of it back", G.bank - 1000 == full_pay() and G.stored.stars == 4)
+end
+-- On the scooter, at speed. Returns it.
+local function rolling() on_duty() local id, c = find("scooter") G.ride = id c.speed = 7 run(0.5) return id, c end
+local function fly(c, seconds, turn) c.air = true for _ = 1, math.floor(seconds * 20 + 0.5) do c.h = c.h + (turn or 0) / (seconds * 20) run(0.05) end c.air = false run(0.6) end
+function S.tricks()
+	local id, c = rolling()
+	fly(c, 0.4) check("a hop is shown", #G.panel > 3)
+	run(7) check("and gone again", #G.panel == 0)
+	fly(c, 0.8) fly(c, 1.3, math.pi * 2.02) run(5) -- 60, then 120 + 200, times 1.25
+	G.ride = nil run(0.2) G.at = { c.x, c.y, c.z }
+	local i, k = fetch() deliver(i, k)
+	check("25 and 475 points make it more than five stars, so five", G.stored.best == 475 and G.stored.stars == 5)
+end
+function S.bails()
+	local id, c = rolling()
+	fly(c, 0.8) c.air = true run(0.5) G.fell, G.ride = true, nil run(0.3) G.fell = nil c.air, c.speed = false, 0 run(5)
+	G.at = { c.x, c.y, c.z }
+	local i, k = fetch() deliver(i, k)
+	check("a fall loses the run", G.stored.best == 0 and G.stored.stars == 4)
+end
+function S.no_jump()
+	local id, c = rolling() c.speed = 0 fly(c, 1) run(5)
+	G.ride = nil G.at = { c.x, c.y, c.z } local i, k = fetch() deliver(i, k)
+	check("hanging about in the air without speed is no trick", G.stored.best == 0)
+end
+function S.close_one()
+	local id, c = rolling()
+	local _, t = new_car("0XTRAFFIC", c.x + 2, c.y, c.z) t.speed = 12 run(0.4) t.x = t.x + 50 run(5)
+	local _, p = new_car("0XPARKED", c.x - 2, c.y, c.z) run(5) p.x = p.x - 50
+	G.ride = nil G.at = { c.x, c.y, c.z } local i, k = fetch() deliver(i, k)
+	check("past moving traffic counts, once, and a parked car does not", G.stored.best == 40)
+end
+function S.failed_rating()
+	on_duty() local id, c = fetch() c.dead = true run(0.3) check("a wreck is one star", G.stored.rated == 1 and G.stored.stars == 1)
+end
+function S.in_car() -- no phone in the hand
+	on_duty() fetch() open_app() check("over the picture then", #G.glass == 0 and #G.panel > 50)
+	close_app() check("and gone after", #G.panel == 0)
+end
+function S.no_screen() G.no_target = true open_app() run(8) check("a phone without a screen of its own: over the picture", #G.panel > 50 and #G.glass == 0) end
+function S.style_missing() G.no_style = "82350D8C" on_duty() check("the plain helmet when the other is not there", G.look == "own+helmet" and G.style == "44E21C90") end
+function S.style_slow() G.slow_style = "82350D8C" on_duty() run(12) check("or does not load", G.look == "own+helmet" and G.style == "44E21C90") end
 function S.wrecked()
 	on_duty() local id, c = fetch() c.dead = true run(0.3)
 	check("a wrecked car loses the job", said("The car was wrecked") and G.bank == 1000 and G.look == "own+helmet")
@@ -142,13 +212,13 @@ end
 function S.unload_waiting() on_duty() stop("reload") check("nothing stays", count_cars() == 0 and G.look == "own") end
 function S.shutdown() on_duty() local n = G.calls["ENTITY::DELETE_ENTITY"] stop("shutdown") check("no calls when the game closes", G.calls["ENTITY::DELETE_ENTITY"] == n) end
 function S.no_helmet()
-	G.no_clothes = true on_duty() run(10)
-	check("no helmet, but work goes on", G.look == "own" and logged("it did not load") and outfits_left() == 0 and G.goal ~= nil)
+	G.no_clothes = true on_duty() run(20)
+	check("no helmet, but work goes on", G.look == "own" and logged("style 2 did not load") and outfits_left() == 0 and G.goal ~= nil)
 end
 function S.no_outfit() G.no_outfit = true on_duty() run(8) check("work without clothes calls", G.look == "own" and G.goal ~= nil) end
 function S.woman() G.male = false on_duty() check("her helmet", G.look == "own+helmet") end
 function S.lap() -- quick off and on again, before the clothes have loaded
-	open_app() choose(1) run(0.2) open_app() tap("DPAD_UP") tap("A") run(3)
+	open_app() choose(1) run(0.2) tap("DPAD_UP") tap("A") run(3)
 	check("never half dressed", G.look == "own" and outfits_left() == 0)
 end
 function S.no_cars()
@@ -179,22 +249,23 @@ function S.bank_full() on_duty() local id, c = fetch() G.bank_full = true delive
 function S.bank_broken() on_duty() local id, c = fetch() G.bank_broken = true deliver(id, c) G.bank_broken = nil run(20) check("a broken bank call is not repeated", G.bank == 1000 and G.calls["VISE::_BANK_CREDIT"] == 1) end
 function S.other_ways() G.other_way, G.dim = true, 4 on_duty() local id, c = fetch() deliver(id, c) take(id, c) run(0.5) check("lists and sizes the other way round", G.stored and G.stored.jobs >= 1) end
 function S.buttons()
-	open_app() check("open", #G.panel > 0) tap("B") check("B closes it", #G.panel == 0)
-	check("the button does not reach the game", G.t - G.held < 0.3) run(1) local at = G.held run(1) check("then the buttons are free", G.held == at)
-	open_app() G.phone = true run(0.2) check("the phone goes first", #G.panel == 0) G.phone = false
-	G.phone = true run(1.2) G.pressed = true run(0.1) G.pad.A = true G.phone = false run(2.5) check("A held from the tile chooses nothing", G.goal == nil and G.look == "own") G.pad.A = nil run(0.1) tap("A") run(3) check("pressed anew it does", G.look == "own+helmet")
+	open_app() check("open", #G.glass > 0) tap("B") check("B closes it, and the phone stays", #G.glass == 0 and G.phone)
+	check("the button does not reach the phone", G.t - G.held < 0.3) run(1) local at = G.held run(1) check("then the buttons are free", G.held == at)
+	G.phone = false run(1) open_app() G.phone = false run(0.5) check("away with the phone, away with the app", #G.glass + #G.panel == 0 and not G.claimed)
+	G.phone = true run(1.2) G.pad.A = true G.pressed = true run(2.5) check("A held from the tile chooses nothing", G.goal == nil and G.look == "own") G.pad.A = nil run(0.1) tap("A") run(3) check("pressed anew it does", G.look == "own+helmet")
+	G.claimed = false run(0.2) check("the home screen is claimed again when it was rebuilt", G.claimed == true)
 	-- the game's own way to hear a controller
-	open_app() G.control = { [0x22A3B800] = true } run(0.2) G.control = nil check("B through the game's buttons", #G.panel == 0)
+	G.control = { [0x22A3B800] = true } run(0.2) G.control = nil check("B through the game's buttons", #G.glass == 0)
 end
-function S.stuck_phone() G.stuck = true G.phone = true run(1.5) G.pressed = true run(5) check("says to put the phone away", said("Put your phone away") ~= nil) run(15) check("and gives up", #G.panel == 0) end
 function S.pages() -- every place and car fits on the page
-	local Screen, Draw, Cars = require("scooterbros_screen"), require("ui_kit_draw"), require("scooterbros_cars")
+	local Screen, Draw, Cars = require("scooterfam_screen"), require("ui_kit_draw"), require("scooterfam_cars")
 	Draw.begin_frame()
 	local names = { Places.pickups, Places.dropoffs, Cars }
 	for i = 1, 66 do -- too long a word is an error in the pretend drawing library
 		local l = {}
-		for n, list in ipairs(names) do l[n] = { "At", (list[i] or list[1]).name } end
-		Screen.page(Draw, 1400, 200, { title = "Job " .. i, lines = l, note = "Go to job place " .. i, rows = { { "Give Up This Job" } }, selected = 1, foot = "A Select    B Close" })
+		for n, list in ipairs(names) do l[n] = { icon = "pin", name = (list[i] or list[1]).name, line = "Go to job place " .. i } end
+		Screen.page(Draw, { bar = "Job " .. i, cards = { l[1], l[3] }, big = "$1,200", side = "-1200 points", message = "Repair it for the full $1,200", rows = { { "Go Off Duty" } }, selected = 1 })
+		Screen.page(Draw, { bar = "Job " .. i, cards = { l[2] }, big = "$50", rows = { { "Go Off Duty" } }, selected = 1 })
 	end
 	check("places", #Places.pickups == 66 and #Places.dropoffs == 21)
 	local seen = {}
@@ -203,6 +274,15 @@ function S.pages() -- every place and car fits on the page
 		for _, b in ipairs(p.bays) do assert(#b == 4 and math.abs(b[4]) <= 3.15 and math.abs(b[1]) < 9000 and math.abs(b[2]) < 9000) end end end
 	for _, c in ipairs(Cars) do assert(not seen[c.model], c.model) seen[c.model] = true end
 	check("cars of every grade", #Cars > 40)
+end
+-- After the game went down at a first try, that is not tried again.
+function S.after_crash()
+	check("is off", G.stored.no_glass == 1 and G.stored.no_paint == 1 and G.stored.jobs == 7)
+	open_app() check("over the picture", #G.panel > 50 and #G.glass == 0) choose(1) run(4)
+	local _, c = find("scooter") check("no paint", c and next(c.mods) == nil)
+end
+function S.harmless() -- the first thing under your thumb never ends a job
+	on_duty() run(10) local goal = G.goal open_app() run(1) tap("A") run(1) check("A alone keeps the job", G.goal == goal and G.look == "own+helmet")
 end
 assert(S[SCENE], SCENE)()
 return done

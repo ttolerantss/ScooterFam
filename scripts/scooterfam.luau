@@ -1,22 +1,25 @@
--- SCOOTERBROS RETRIEVAL 0.1.1: go in service, get a parked car assigned, ride there on your scooter, get the car out, bring it in,
--- get paid, take the scooter out of the back, and wait for the next one. For VISE Luau, story mode only.
+-- SCOOTER FAM 0.2.0: go in service, get a parked car assigned, ride there on your scooter, get the car out, bring it in,
+-- get paid, take the scooter out of the back, and wait for the next one. Tricks on the way and a whole car make your rating.
+-- For VISE Luau, story mode only.
 --
--- The tile "SB Retrieval" on the phone opens the app. Up and down choose, A (Enter) does it, B (Backspace) closes it.
+-- The tile "Scooter Fam" opens the app on the phone in your hand. Up and down choose, A (Enter) does it, B (Backspace) closes it.
 -- Nothing else is on a button: you take the scooter by walking to the back of the car.
 -- The loop itself is lib/cat_and_mouse.luau, which other mods can use too. This file only says what happens in it.
 --
 -- Written in plain Lua on purpose, so that it can be tested outside the game (tests/run_test.py).
--- The tile, putting the phone away and the held-back buttons work as in PROBER, which has them from Patchbay (MIT, see THIRD_PARTY.md).
+-- The tile, the app on the phone's screen and the held-back buttons work as in Patchbay (MIT, see THIRD_PARTY.md).
 
 local Cat = require("cat_and_mouse")
 local Draw = require("ui_kit_draw")
 local Nav = require("world_nav")
-local World = require("scooterbros_world")
-local Screen = require("scooterbros_screen")
-local Places = require("scooterbros_places")
-local Cars = require("scooterbros_cars")
+local World = require("scooterfam_world")
+local Glass = require("scooterfam_glass")
+local Skill = require("scooterfam_skill")
+local Screen = require("scooterfam_screen")
+local Places = require("scooterfam_places")
+local Cars = require("scooterfam_cars")
 
-local LABEL = "SB Retrieval" -- the name under the tile. The game's own app is "Scooter Bros"
+local LABEL = "Scooter Fam" -- the name under the tile
 -- The game has four route slots, 0 to 3, and does not check: 4 crashed it (0.1.0). 0 is the player's waypoint, 1 the missions'.
 local GPS_SLOT = 3
 
@@ -30,9 +33,12 @@ local KINDS = {
 local LEAST = 50
 
 local clock = 0
-local save = { jobs = 0, earned = 0 }
+-- stars and rated: what the rated jobs add up to. try_*: 1 while something is done for the first time, so that a crash is remembered.
+local save = { jobs = 0, earned = 0, stars = 0, rated = 0, best = 0, try_glass = 0, try_paint = 0, no_glass = 0, no_paint = 0 }
 
-local function log(text) vise.log(string.sub("scooterbros: " .. text, 1, 250)) end
+local function write_save() pcall(vise.storage.set, "save", save) end
+
+local function log(text) vise.log(string.sub("scooterfam: " .. text, 1, 250)) end
 
 local fails = {}
 -- A call that fails three times is not used again, and one that faults inside the game never is.
@@ -49,7 +55,16 @@ local function call(name, sig, ...)
 	return false
 end
 
-World.start({ call = call, clock = function() return clock end, log = log })
+local function trying(key)
+	return function(on)
+		save[key] = on and 1 or 0
+		write_save()
+	end
+end
+
+World.start({ call = call, clock = function() return clock end, log = log, trying = trying("try_paint") })
+Glass.start({ call = call, alive = World.alive, player = World.player, clock = function() return clock end, log = log, W = Screen.W, H = Screen.H,
+	sprite = Draw.GAME.native, sig = Draw.GAME.sig, most = Draw.GAME.max_per_frame - 30, trying = trying("try_glass") })
 
 local function yes(name, sig, ...)
 	local ok, a = call(name, sig, ...)
@@ -80,6 +95,32 @@ local blips = Nav.BlipTracker.new()
 local function route(x, y, z)
 	blips:cleanup()
 	if x ~= nil then blips:add_coord_blip(x, y, z, { color = Nav.COLORS.YELLOW, gps_slot = GPS_SLOT, gps_color = Nav.COLORS.OBJECTIVE }) end
+end
+
+---------------------------------------------------------------- points and stars
+
+local tricks = { points = 0, shown = nil } -- points: since the last car was brought in
+
+local skill
+skill = Skill.new({
+	trick = function(name, points, times)
+		tricks.shown = { name = name, line = "+" .. points .. (times > 1 and string.format("   x%.2f", times) or ""), at = clock }
+	end,
+	bank = function(points)
+		tricks.points = tricks.points + points
+		if points > save.best then save.best = points end
+		tricks.shown = { name = tostring(points), line = "points banked", at = clock }
+	end,
+	bail = function(points)
+		tricks.shown = { name = "Bail", line = points > 0 and "-" .. points or "no points", bad = true, at = clock }
+	end,
+})
+
+-- The last fifty jobs or so weigh the most.
+local function rate(stars)
+	if save.rated >= 50 then save.stars, save.rated = save.stars * 49 / save.rated, 49 end
+	save.stars, save.rated = save.stars + stars, save.rated + 1
+	write_save()
 end
 
 ---------------------------------------------------------------- the jobs
@@ -119,9 +160,31 @@ local function wanted(me)
 	return ok and type(stars) == "number" and stars or 0
 end
 
+-- Body and engine, each as the game counts it.
 local function health(car)
-	local ok, n = call("VEHICLE::GET_VEHICLE_BODY_HEALTH", "h->f32", car)
-	return ok and type(n) == "number" and n == n and n or nil
+	local out = {}
+	for i, name in ipairs({ "VEHICLE::GET_VEHICLE_BODY_HEALTH", "VEHICLE::GET_VEHICLE_ENGINE_HEALTH" }) do
+		local ok, n = call(name, "h->f32", car)
+		out[i] = ok and type(n) == "number" and n == n and n or -1
+	end
+	return out
+end
+
+-- What the car is worth now. Counted anew each time, so a repair brings back all that the damage took.
+local function look_over(job)
+	local now, whole = health(job.car.ent), 1
+	for i, start in ipairs(job.start) do
+		if start > 0 and (now[i] >= 0 or i == 2) then whole = math.min(whole, now[i] / start) end
+	end
+	job.hurt = Skill.hurt(whole)
+	job.pay = Skill.pay(job.full, job.hurt, LEAST)
+	if job.hurt > 0 and not job.told then
+		job.told = true
+		notice("The car is damaged", "Points and pay go down. Get it repaired to win them back.")
+	elseif job.hurt == 0 and job.told then
+		job.told = false
+		notice("Good as new", "Full pay and points again: $" .. job.pay .. ".")
+	end
 end
 
 -- The car of a job, or why there is none any more.
@@ -148,6 +211,7 @@ local function park(job)
 		if ent == nil then return end
 		job.car = { ent = ent, stash = job.model.stash, name = job.model.name }
 		job.start = health(ent)
+		log(string.format("the car has %.1f body and %.1f engine", job.start[1], job.start[2]))
 		call("VEHICLE::SET_VEHICLE_DOORS_LOCKED", "h,i32->", ent, 1) -- open: the owner sent the key
 		shift:own(function() World.leave(ent, 60) end)
 		route(bay[1], bay[2], bay[3])
@@ -203,6 +267,7 @@ local STEPS = {
 			if why then return "fail", why end
 			local me = World.player()
 			if me == nil then return nil end
+			look_over(job)
 			if World.riding(me) == job.car.ent then return "next" end
 			return World.far(me, job.car.ent) > 400 and "fail" or nil, "You left the car behind"
 		end,
@@ -210,6 +275,7 @@ local STEPS = {
 	{ -- out of there, and to the drop-off
 		id = "deliver", pays = true,
 		text = function(job) return job.hot and "Lose the cops" or string.format("Bring the %s to %s", job.model.name, job.to.name) end,
+		away = true, -- with the car, on the way to the drop-off
 		short = function(job) return job.hot and "Lose the cops" or "Bring the car in" end,
 		enter = function(job)
 			route(job.to.x, job.to.y, job.to.z)
@@ -223,6 +289,7 @@ local STEPS = {
 		tick = function(job)
 			local why = lost(job)
 			if why then return "fail", why end
+			look_over(job)
 			local me = World.player()
 			if me == nil then return nil end
 			local x, y = World.at(job.car.ent)
@@ -238,12 +305,10 @@ local STEPS = {
 			if not inside and World.far(me, job.car.ent) > 250 then return "fail", "You left the car behind" end
 			local ok, speed = call("ENTITY::GET_ENTITY_SPEED", "h->f32", job.car.ent)
 			if not inside or job.hot or not ok or speed > 0.6 or Cat.distance(x, y, job.to.x, job.to.y) > 14 then return nil end
-			-- Dents cost up to half, but never less than the least.
-			local now = health(job.car.ent)
-			if now ~= nil and job.start ~= nil and job.start > 0 then
-				local whole = math.max(0, math.min(1, now / job.start))
-				job.pay = math.max(LEAST, math.floor(job.full * (0.5 + 0.5 * whole) / 10 + 0.5) * 10)
-			end
+			job.points = Skill.points(tricks.points, job.hurt)
+			job.stars = Skill.stars(job.points)
+			tricks.points = 0
+			rate(job.stars)
 			return "next"
 		end,
 	},
@@ -302,28 +367,39 @@ shift = Cat.new({
 			played = World.player()
 			World.helmet_on()
 			World.bring_scooter()
-			notice("Scooter Bros", "You are in service. A car is on its way to you, or the other way round.")
+			skill:clear()
+			tricks.points, tricks.shown = 0, nil
+			notice(LABEL, "You are in service. We are looking for a car that needs you.")
 		end,
 		assigned = function(job)
 			notice("Job " .. job.number .. ": " .. job.from.name, job.model.name .. ", $" .. job.pay)
 			log(string.format("job %d %s, %s to %s, $%d", job.number, job.from.name, job.model.model, job.to.name, job.pay))
 		end,
-		paid = function(_, amount)
-			save.earned = save.earned + amount
-			notice("Scooter Bros", "Paid $" .. amount .. ". Take your scooter from the back.")
-			log("paid $" .. amount)
+		paid = function(job, amount)
+			save.earned, save.jobs = save.earned + amount, save.jobs + 1
+			write_save()
+			local how = job ~= nil and job.stars ~= nil and string.format(" %.1f stars, %d points.", job.stars, job.points) or ""
+			notice(LABEL, "Paid $" .. amount .. "." .. how .. " Take your scooter from the back.")
+			log("paid $" .. amount .. "." .. how)
 		end,
 		owed = function(_, amount) log("the bank did not take $" .. amount .. " yet") end,
-		failed = function(_, why) notice("Job lost", why) log("job lost: " .. why) end,
-		job_end = function(_, kind)
-			if kind == "done" then save.jobs = save.jobs + 1 end
-			pcall(vise.storage.set, "save", save)
+		failed = function(job, why)
+			-- A car you had and did not bring in is one star. One that was never there is not your fault.
+			if job.car ~= nil and job.stars == nil then
+				rate(1)
+				tricks.points = 0
+			end
+			notice("Job lost", why)
+			log("job lost: " .. why)
+		end,
+		job_end = function()
+			write_save()
 		end,
 		service_end = function(why)
 			objective(nil)
 			World.helmet_off()
 			World.leave(World.scooter, 25)
-			notice("Scooter Bros", "Off duty: " .. why)
+			notice(LABEL, "Off duty: " .. why)
 			log("off duty: " .. why)
 			played = nil
 		end,
@@ -333,33 +409,49 @@ shift = Cat.new({
 
 ---------------------------------------------------------------- the app
 
-local app = { open = false, since = 0, selected = 1 }
+local app = { open = false, since = 0, selected = 1, pieces = nil, next = 0 }
 
 local function money(n) return "$" .. tostring(math.floor(n)):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "") end
 
+-- What is on the screen: only what you need at that moment.
 local function page()
-	local job, p = shift.job, { foot = "A Select    B Close", selected = app.selected }
+	local job, p = shift.job, { selected = app.selected }
 	if not shift:in_service() then
-		p.title = "Off duty"
-		p.lines = { { "Jobs", "$50 to $1,200" }, { "Cars brought in", tostring(save.jobs) }, { "Earned", money(save.earned), true } }
-		p.note = "Cars wait. Bros don't."
-		p.rows = { { "Go In Service", do_it = function() shift:start() end } }
+		if save.rated > 0 then
+			p.big, p.stars = string.format("%.1f", save.stars / save.rated), save.stars / save.rated
+			p.message = save.jobs .. (save.jobs == 1 and " car" or " cars") .. " brought in"
+			p.line = money(save.earned) .. " earned"
+		else
+			p.big, p.big_color, p.stars = "New", "off", 0
+			p.message, p.line = "Bring in a car to get rated", "Jobs pay $50 to $1,200"
+		end
+		p.rows = { { "Go In Service", icon = "scooter", do_it = function() shift:start() end } }
 		return p
 	end
-	local rows = {}
+	-- First the one that does no harm: pressing A once too often must not end a job.
+	p.rows = { { "New Scooter", World.player() == nil or World.riding(World.player()) ~= nil, icon = "scooter", do_it = function() World.bring_scooter() end } }
 	if job == nil then
-		p.title = "In service"
-		p.lines = { { "This shift", tostring(shift.done) }, { "Lost", tostring(shift.lost) }, { "Earned", money(shift.earned), true } }
-		p.note = shift.none and shift.none .. ". Still looking." or "Finding you a car..."
+		p.bar, p.big, p.big_color = "In service", "Looking", "off"
+		p.message = shift.none or "Finding you a car"
+		p.line = shift.done > 0 and shift.done .. " brought in, " .. money(shift.earned) or "Stay close to your phone"
+	elseif job.stars ~= nil then
+		p.bar, p.big, p.big_color, p.stars = "Job " .. job.number, money(job.pay), "teal", job.stars
+		p.message, p.line = "Your scooter is in the back", job.points .. " points"
 	else
-		p.title = "Job " .. job.number
-		p.lines = { { "Car", job.model.name }, { "At", job.from.name }, { "To", job.to.name }, { "Kind", job.kind.name }, { "Pay", money(job.pay), true } }
-		p.note = shift:step().short(job)
-		table.insert(rows, { "Give Up This Job", do_it = function() shift:fail("Given up") end })
+		local less, points = job.pay < job.full, Skill.points(tricks.points, job.hurt or 0)
+		p.bar = "Job " .. job.number
+		local place = shift:step().away and { icon = "flag", name = job.to.name, line = "Bring the car here" }
+			or { icon = "pin", name = job.from.name, line = shift:step().short(job) }
+		if job.hot and shift:step().away then place = { icon = "siren", name = "Lose the cops", line = "Then " .. job.to.name, color = "red" } end
+		p.cards = { { icon = "car", name = job.model.name, line = job.kind.name }, place }
+		p.big, p.side = money(job.pay), points .. " points"
+		if less then
+			p.big_color, p.alert = "red", true
+			p.message = "Repair it for the full " .. money(job.full)
+		end
 	end
-	table.insert(rows, { "New Scooter", World.player() == nil or World.riding(World.player()) ~= nil, do_it = function() World.bring_scooter() end })
-	table.insert(rows, { "Go Off Duty", do_it = function() shift:stop("see you, Bro") end })
-	p.rows = rows
+	if job ~= nil and job.stars == nil then table.insert(p.rows, { "Give Up This Job", do_it = function() shift:fail("Given up") end }) end
+	table.insert(p.rows, { "Go Off Duty", do_it = function() shift:stop("see you, Fam") end })
 	return p
 end
 
@@ -373,6 +465,13 @@ local KEYS = { UP = "UP", DOWN = "DOWN", A = "ENTER", B = "BACKSPACE" }
 local HELD = { 0x4CF871D0, 0xBD38566B, 0x0F39B3D4, 0x972F8D1E, 0xE8342FF2, 0x580C4473, 0xF1301666, 0xD9D0E1C0, 0x8FFC75D6, 0xCEFD9220,
 	0xDB096B85, 0xB2F377E8, 0x215BD5F2, 0x72C288E6, 0xE30CD707, 0x424BD2D2, 0x26A18F47, 0xD5D78128, 0xC70BFBB8, 0xADEAF48C, 0x4D437B2C, 0x98F5E04C,
 	0xE7172434, 0x74DBAFDD, 0x3E99917E, 0xFEDBB790, 0x702C0B91 }
+
+-- What moves the phone's own screens: up, down, left, right, select, back, the two extra buttons and the two shoulders, each
+-- in the three families the game has for them. From VISE's menu kit, as Patchbay uses it.
+local PHONE = { 0x911CB09E, 0x0DC15ADD, 0x6319DB71, 0x4403F97F, 0xB1DA5574, 0x05CA7C52, 0xAD7FCC5B, 0x1AF81D9E, 0xA65EBAB4,
+	0x65F9EC5B, 0x82A9B758, 0xDEB34313, 0x43DBF61F, 0x37933367, 0xC7B5340A, 0x308588E6, 0x22A3B800, 0x156F7119,
+	0xFBD7B3E6, 0xA4DB0458, 0x6DB8C62F, 0xD596CFB0, 0x771D6E13, 0x7C0162C0, 0xCBD5B26E, 0xE624C062, 0xE885EF16,
+	0x110AD1D2, 0x91E9231C, 0x17BEC168 }
 
 local was = {}
 local function press(name)
@@ -397,79 +496,134 @@ local function size()
 	local w, h = buffer.create(4), buffer.create(4)
 	if call("GRAPHICS::GET_ACTUAL_SCREEN_RESOLUTION", "buf,buf->", w, h) then
 		local a, b = buffer.readi32(w, 0), buffer.readi32(h, 0)
-		if a > 0 and b > 0 then Draw.set_screen(a, b) end
+		if a > 0 and b > 0 then
+			Draw.set_screen(a, b)
+			return a, b
+		end
 	end
+	return 1920, 1080
+end
+
+local tile = { wait = 2, key = nil, id = nil, why = "" }
+
+-- Tells VISE that something is shown over the phone's home screen, so that it and other apps keep off it. The home screen forgets
+-- that whenever it builds itself anew, so it is said again, unless another app has it.
+local function claim(on)
+	local phone = vise.gameui.phone
+	if tile.id == nil or type(phone.overlay_set) ~= "function" then return end
+	if not on then
+		if app.claimed then pcall(phone.overlay_set, tile.id, false) end
+		app.claimed = false
+		return
+	end
+	if app.claimed and type(phone.screen_state) == "function" then
+		local ok, state = pcall(phone.screen_state)
+		if not ok or type(state) ~= "table" or not state.home_active or state.native_overlay_busy then return end
+	end
+	app.claimed = pcall(phone.overlay_set, tile.id, true, LABEL)
 end
 
 local function close()
-	app.open, was = false, {}
-	app.rest = clock + 0.25 -- the button that closed it must not do anything in the game
+	claim(false)
+	app.open, app.pieces, was = false, nil, {}
+	app.rest = clock + 0.3 -- the button that closed it must do nothing on the phone or in the game
+end
+
+local function open()
+	app.open, app.since, app.selected, app.away, app.next, app.rest, was = true, clock, 1, nil, 0, nil, {}
+	Screen.art = Draw.picture("scooterfam/art.png", "scooterfam_art")
+	claim(true)
 end
 
 local function hold_back()
-	for _, action in ipairs(HELD) do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false) end
+	for _, list in ipairs({ HELD, PHONE }) do
+		for _, action in ipairs(list) do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, action, false) end
+	end
 end
 
-local function run_app(dt)
+local function any_down()
+	for name, key in pairs(KEYS) do
+		if vise.input.is_down(key) == true or type(vise.input.pad_is_down) == "function" and vise.input.pad_is_down(PADS[name]) == true then return true end
+	end
+	return false
+end
+
+local function run_app()
 	if not app.open then
 		if app.rest ~= nil then
 			hold_back()
-			if clock > app.rest then app.rest = nil end
+			if clock > app.rest and not any_down() then app.rest = nil end
 		end
 		return
 	end
-	if phone_open() then return close() end -- the game's phone was taken out over it
+	-- The phone was put away: so is the app.
+	if phone_open() then app.away = nil else app.away = app.away or clock end
+	if app.away ~= nil and clock - app.away > 0.3 then return close() end
+	claim(true)
 	hold_back()
 	local up, down, go, back = press("UP"), press("DOWN"), press("A"), press("B")
-	local p, splash = page(), clock - app.since < 0.9
-	if not splash then
-		if up then app.selected = app.selected - 1 elseif down then app.selected = app.selected + 1 end
-		app.selected = (app.selected - 1) % #p.rows + 1
-		p.selected = app.selected
-		if go and not p.rows[app.selected][2] then
-			p.rows[app.selected].do_it()
-			app.selected = 1
-			p = page()
-			if shift:in_service() and shift.job == nil and app.was_off then close() end -- off you go
-		end
+	if back then return close() end
+	if clock - app.since < 0.9 then return end
+	if app.splash then app.splash, app.next = false, 0 end
+	local p = page()
+	if up then app.selected = app.selected - 1 elseif down then app.selected = app.selected + 1 end
+	app.selected = (app.selected - 1) % #p.rows + 1
+	if go and not p.rows[app.selected][2] then
+		p.rows[app.selected].do_it()
+		app.selected = 1
 	end
-	app.was_off = not shift:in_service()
-	if back then close() end
-	if not app.open then return end
-	size()
-	Draw.begin_frame(dt)
-	local x, y = Draw.width() - Screen.W - 90, Draw.height() - Screen.H - 90
-	if splash then Screen.splash(Draw, x, y) else Screen.page(Draw, x, y, p) end
-	Draw.end_frame()
+	if up or down or go then app.next = 0 end
 end
 
--- The tile. When it is pressed the phone goes first: back, held for a few frames as a finger does, is what closed it in PROBER's tests.
-local tile = { wait = 2, key = nil, id = nil, asked = nil, why = "" }
+-- The page is laid out four times a second, and at once after a press. The pieces go on the phone every frame.
+local function draw_app(w, h)
+	local ent = Glass.phone()
+	local square = ent == nil or not Glass.works()
+	if square ~= Screen.square then Screen.square, app.next = square, 0 end
+	if app.pieces == nil or clock >= app.next then
+		app.next = clock + 0.25
+		local splash = clock - app.since < 0.9
+		if splash then app.splash = true end
+		local out, why = Glass.record(Draw, function()
+			if splash then return Screen.splash(Draw) end
+			Screen.page(Draw, page())
+		end)
+		if out ~= nil then
+			app.pieces = out
+		elseif not app.broken then
+			app.broken = true
+			log("the page could not be drawn: " .. why)
+		end
+	end
+	if app.pieces == nil then return end
+	if ent ~= nil and Glass.works() then
+		if Glass.take(ent) then Glass.draw(ent, app.pieces) end -- else the last surface is still being given back
+		if Glass.works() then return end
+	end
+	Glass.over(ent, app.pieces, w, h)
+end
+
+local function draw(dt)
+	local t = tricks.shown
+	if t ~= nil and clock - t.at > 1.8 then t, tricks.shown = nil, nil end
+	if not app.open and t == nil then return end
+	local w, h = size()
+	Draw.begin_frame(dt)
+	if Draw.state.skipped then return Glass.hold() end -- a second tick in the same frame of the game
+	if app.open and Draw.backend() == "game" then
+		draw_app(w, h)
+	elseif t ~= nil and not app.open then
+		Screen.trick(Draw, t, math.min(1, (1.8 - (clock - t.at)) / 0.4))
+	end
+	Draw.end_frame()
+end
 
 local function run_tile(dt)
 	local phone = type(vise.gameui) == "table" and vise.gameui.phone or nil
 	if type(phone) ~= "table" then return end
-	if tile.asked ~= nil then
-		local past = clock - tile.asked
-		if not phone_open() then
-			if past < 0.3 then return end
-			tile.asked = nil
-			app.open, app.since, app.selected, app.was_off, was = true, clock, 1, not shift:in_service(), {}
-			return
-		end
-		if past >= 0.25 and past < 0.4 or past >= 1.6 and past < 1.75 then
-			for _, action in ipairs(MENU.B) do call("PAD::SET_CONTROL_VALUE_NEXT_FRAME", "i32,u32,f32->b", 0, action, 1.0) end
-		elseif past > 3 and not tile.said then
-			tile.said = true
-			notice("Scooter Bros", "Put your phone away to open the app.")
-		elseif past > 15 then
-			tile.asked = nil
-		end
-		return
-	end
 	if tile.id ~= nil then
 		local ok, pressed, why = pcall(phone.app_poll, tile.id)
-		if ok and pressed == tile.id then tile.asked, tile.said = clock, false end
+		if ok and pressed == tile.id and not app.open then open() end
 		if ok and why == "not_found" then tile.id = nil end
 		return
 	end
@@ -477,7 +631,7 @@ local function run_tile(dt)
 	if tile.wait > 0 then return end
 	tile.wait = phone_open() and 1 or 5
 	if tile.key == nil then
-		local ok, key, why = pcall(vise.gameui.picture_load, "scooterbros/tile.png", "scooterbros_tile")
+		local ok, key, why = pcall(vise.gameui.picture_load, "scooterfam/tile.png", "scooterfam_tile")
 		if not ok or type(key) ~= "string" then
 			if tile.why ~= "icon" then log("no icon: " .. tostring(why or key)) end
 			tile.why = "icon"
@@ -485,7 +639,7 @@ local function run_tile(dt)
 		end
 		tile.key = key
 	end
-	local ok, id, why = pcall(phone.app_add, "scooterbros_retrieval", LABEL, tile.key)
+	local ok, id, why = pcall(phone.app_add, "scooter_fam", LABEL, tile.key)
 	if ok and type(id) == "number" then
 		tile.id = id
 		log("phone tile added")
@@ -504,22 +658,47 @@ do
 	end
 end
 
+-- What was being done for the first time when the game went down is not done again.
+for key, off in pairs({ try_glass = "no_glass", try_paint = "no_paint" }) do
+	if save[key] == 1 then
+		save[key], save[off] = 0, 1
+		log("the game went down during " .. key .. ", so that stays off from now on")
+		write_save()
+	end
+end
+Glass.on, World.paint = save.no_glass == 0, save.no_paint == 0
+
+local function run_skill(dt)
+	local me = shift:in_service() and World.player() or nil
+	if me ~= nil then skill:tick(dt, World.ride(me)) end
+end
+
 vise.on_tick(function(dt)
 	clock = clock + dt
 	run_tile(dt)
+	run_skill(dt)
 	shift:tick(dt)
 	World.tick()
 	objective(shift:text())
 	blips:tick()
-	run_app(dt)
+	run_app()
+	draw(dt)
+	Glass.tend()
 end)
 
 vise.on_unload(function(reason)
+	-- A proper end of the session: what was being tried did no harm.
+	if save.try_glass + save.try_paint > 0 then
+		save.try_glass, save.try_paint = 0, 0
+		write_save()
+	end
 	if reason == "shutdown" then return end
 	shift:stop("the mod was reloaded")
 	World.clear()
 	blips:cleanup()
+	claim(false)
+	Glass.leave()
 	if tile.id ~= nil then pcall(vise.gameui.phone.app_remove, tile.id) end
 end)
 
-log("0.1.1 ready: " .. #Places.pickups .. " job places, " .. #Places.dropoffs .. " drop-offs, " .. #Cars .. " cars")
+log("0.2.0 ready: " .. #Places.pickups .. " job places, " .. #Places.dropoffs .. " drop-offs, " .. #Cars .. " cars")
