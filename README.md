@@ -56,7 +56,7 @@ The shift ends when you die, are arrested, switch character, load a save, or a c
 
 ## Install
 
-Needs VISE with Luau (made with 0.9.8). With the game closed, copy what is in `scripts` into the `scripts` folder of VODKA:
+Needs VISE with Luau (made with 0.9.8). Get the zip from the [latest release](https://github.com/ttolerantss/ScooterFam/releases/latest). With the game closed, copy what is in its `scripts` folder into the `scripts` folder of VODKA:
 
 - `scooterfam.luau`
 - the folder `scooterfam` with its two pictures (`tile.png`, `art.png`)
