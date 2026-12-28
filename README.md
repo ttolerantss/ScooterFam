@@ -26,6 +26,25 @@ Go in service and you get a helmet, a scooter and a job: somebody's car is parke
 
 ## How it looks
 
+<table>
+  <tr>
+    <td width="50%"><img src="assets/shot_phone.webp" alt="The Scooter Fam app on the phone in the player's hand, with a 4.7 star rating and a Go In Service button" width="100%"><br><sub>The app, on the phone in your hand</sub></td>
+    <td width="50%"><img src="assets/shot_scooter.webp" alt="The player in a teal helmet next to a teal and black electric scooter" width="100%"><br><sub>In service: a helmet and a scooter</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="assets/shot_ride.webp" alt="Riding the scooter up a bridge next to traffic, with Flat out and points on the screen" width="100%"><br><sub>Ride to the car</sub></td>
+    <td width="50%"><img src="assets/shot_close.webp" alt="Riding between two moving cars, with Close one, plus 40 on the screen" width="100%"><br><sub>Tricks and close passes earn points</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="assets/shot_bring.webp" alt="Driving a white sedan into a car yard, with Bring the Intruder to Rideout Customs on the screen" width="100%"><br><sub>Bring the car in</sub></td>
+    <td width="50%"><img src="assets/shot_trunk.webp" alt="The player behind the open trunk of the car, with the scooter standing next to it" width="100%"><br><sub>Take the scooter out of the back, and wait for the next job</sub></td>
+  </tr>
+</table>
+
+<p align="center"><sub>From the game, on VODKA.</sub></p>
+
+### The app
+
 <p align="center">
   <img src="assets/ui_app.webp" alt="Four pages of the app: off duty with no rating yet, a job with its car, place and pay, a damaged car with less pay, and the rating after a job" width="100%">
 </p>
