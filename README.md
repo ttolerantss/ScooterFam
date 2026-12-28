@@ -4,12 +4,15 @@
 
 <p align="center">
   <a href="#not-known-yet"><img src="assets/pills/version.svg" alt="Version"></a>
+  <a href="https://github.com/ttolerantss/ScooterFam/releases"><img src="https://img.shields.io/github/downloads/ttolerantss/ScooterFam/total?style=flat-square&amp;label=downloads&amp;color=22e8cd&amp;labelColor=0b0b0f" alt="Downloads"></a>
   <a href="#install"><img src="assets/pills/game.svg" alt="GTA VI 1.0.2.1"></a>
   <a href="#install"><img src="assets/pills/vise.svg" alt="VISE 0.9.8"></a>
   <a href="#how-it-goes"><img src="assets/pills/mode.svg" alt="Story mode only"></a>
   <a href="#not-known-yet"><img src="assets/pills/status.svg" alt="Status: early build"></a>
   <a href="LICENSE"><img src="assets/pills/license.svg" alt="MIT license"></a>
 </p>
+
+https://github.com/user-attachments/assets/b65f0a04-b9ee-410f-95ac-e37aeb2d8015
 
 # Scooter Fam
 
