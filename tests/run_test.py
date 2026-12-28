@@ -62,7 +62,7 @@ test = (ROOT / "tests/test_app.lua").read_text(encoding="utf-8")
 total, bad = 0, 0
 for scene in re.findall(r"^function S\.(\w+)", test, re.M):
     for seed in (range(1, 9) if scene in ("whole", "impound", "busy_bay") else (1, 2)):
-        lua = Lua(seed, "G.stored = { jobs = 7, earned = 100, try_glass = 1, try_paint = 1, try_worker = 1 }" if scene == "after_crash" else "")
+        lua = Lua(seed, "G.stored = { jobs = 7, earned = 100, try_glass = 1, try_paint = 1, try_worker = 1, try_look = 1 }" if scene == "after_crash" else "")
         try:
             total += int(float(lua.run(f'SCENE="{scene}" {test}')))
         except RuntimeError as e:
@@ -71,11 +71,12 @@ for scene in re.findall(r"^function S\.(\w+)", test, re.M):
         L.lua_close(lua.s)
 print(f"{total} checks passed, {bad} scenes failed")
 
-own, shared = ROOT / "scripts/lib/cat_and_mouse.luau", ROOT.parent / "CatAndMouse/scripts/lib/cat_and_mouse.luau"
-if shared.exists():
-    same = hashlib.sha256(own.read_bytes()).digest() == hashlib.sha256(shared.read_bytes()).digest()
-    print("the engine is the shared one" if same else "THE ENGINE DIFFERS from CatAndMouse")
-    bad += not same
+for name in ("cat_and_mouse", "phone_tile"):
+    own, shared = ROOT / f"scripts/lib/{name}.luau", ROOT.parent / f"CatAndMouse/scripts/lib/{name}.luau"
+    if shared.exists():
+        same = hashlib.sha256(own.read_bytes()).digest() == hashlib.sha256(shared.read_bytes()).digest()
+        print(f"{name} is the shared one" if same else f"{name} DIFFERS from CatAndMouse")
+        bad += not same
 if len(sys.argv) > 1:
     out = Path(sys.argv[1])
     lua = Lua(3)

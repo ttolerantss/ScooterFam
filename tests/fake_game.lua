@@ -46,6 +46,15 @@ N["PLAYER::SET_PLAYER_WANTED_LEVEL"] = function(e, n) assert(is_me(e) and n >= 1
 N["PLAYER::IS_PLAYER_BEING_ARRESTED"] = function() return G.arrest == true end
 N["DLC::GET_IS_LOADING_SCREEN_ACTIVE"] = function() return G.loading == true end
 N["ANIMSCENE::_IS_CUTSCENE_PLAYING"] = function() return G.scene == true end
+G.cash = 200
+N["VISE::_BANK_ROOM"] = function() return G.bank_full and (type(G.bank_full) == "number" and G.bank_full or 0) or 14000 end
+N["VISE::_ADD_CASH"] = function(what, n)
+	assert(what == 0x96F2DE61 and n >= 0)
+	if G.no_wallet then return -1 end
+	assert(G.cash + n <= 999999999, "more than the game counts")
+	G.cash = G.cash + n
+	return G.cash
+end
 N["VISE::_BANK_CREDIT"] = function(n) assert(n >= 50 and n <= 1200 and n % 10 == 0, "odd pay " .. n) if G.bank_broken then error("internal fault") end if G.bank_full then return 0 end G.bank = G.bank + n return n end
 N["ITEMSETS::CREATE_ITEMSET"] = function() table.insert(sets, {}) return #sets end
 N["ITEMSETS::_CLEAR_ITEMSET"] = function(s) sets[s] = {} end
@@ -112,7 +121,14 @@ N["ENTITY::HAS_ENTITY_COLLIDED_WITH_ANYTHING"] = function(e) return car(e).hit =
 N["VEHICLE::GET_VEHICLE_ENGINE_HEALTH"] = function(e) return car(e).engine end
 -- Paint: a look brings its parts, and a part goes on when its slot is free.
 local SLOT = { [0xC6F36797] = 1, [0x10E76CF8] = 2, [0x96322EB7] = 3, [7] = 4, [0xC8F9DE8D] = 1, [0xF4C66348] = 2, [0xDF241E6F] = 3, [0x715FD87B] = 4, [0x3A6BE446] = 5 }
-N["VEHICLE::_APPLY_VEHICLE_PRESET_BY_HASH"] = function(e, look) assert(look == 0x5D6ECA10 and car(e).key == "0XEBOOST") car(e).mods = { 0xC6F36797, 0x10E76CF8, 0x96322EB7, 7, 0x3A6BE446 } end
+N["VEHICLE::_APPLY_VEHICLE_PRESET_BY_HASH"] = function(e, look)
+	if look ~= 0x5D6ECA10 then
+		assert(car(e).key ~= "0XEBOOST" and G.ride ~= e and G.stored.try_look == 1, "a look at a bad time")
+		car(e).look, car(e).health, car(e).engine = look, 990, 990 -- the new parts change what it counts
+		return
+	end
+	assert(car(e).key == "0XEBOOST")
+	car(e).mods = { 0xC6F36797, 0x10E76CF8, 0x96322EB7, 7, 0x3A6BE446 } end
 N["VEHICLE::_REMOVE_MOD_ITEM_FROM_VEHICLE"] = function(e, item) local m = car(e).mods if m[SLOT[item]] == item then m[SLOT[item]] = nil end end
 N["VEHICLE::_ADD_MOD_ITEM_TO_VEHICLE"] = function(e, item, x) assert(x == false) local m = car(e).mods assert(m[SLOT[item]] == nil, "slot taken") m[SLOT[item]] = item end
 -- The phone in the hand and its screen. Surface 9 is the phone's own, 1 the picture on the monitor.
@@ -153,10 +169,22 @@ vise = {
 		end },
 	gameui = { notice = function(kind, title, text) assert(kind == "tip" and type(title) == "string" and type(text) == "string") table.insert(G.notes, title .. "|" .. text) return 1 end,
 		picture_load = function(path) assert(io.open(G.folder .. "/" .. path, "rb")):close() return "0x1C0" end,
-		phone = { is_open = function() return G.phone end,
+		phone = { is_open = function() return G.phone and not G.home_lost end,
 			app_add = function(id, label) assert(id == "scooter_fam" and label == "Scooter Fam") if not G.phone then return nil, "unavailable" end G.tile = 3 return 3 end,
-			app_remove = function() G.tile = nil end, overlay_set = function(id, on, label) assert(id == 3 and (not on or label == "Scooter Fam")) G.claimed = on return true end,
-			screen_state = function() return { home_active = G.phone, native_overlay_busy = G.claimed == true } end, app_poll = function(id) if G.pressed then G.pressed = false return id end end } },
+			app_remove = function() G.tile = nil end, overlay_set = function(id, on, label)
+				assert(id == 3 and (not on or label == "Scooter Fam"))
+				-- As VISE does: a press stops the pages, and one heard under a claim outlasts the first release.
+				if on then
+					if not G.phone then return false, "unavailable" end
+					if not G.claimed then G.claim_serial = G.serial end
+					G.claimed = true
+				elseif G.claimed then
+					G.claimed = false
+					if G.claim_serial == G.serial then G.pages_held = false end
+				else G.pages_held = false end
+				return true
+			end,
+			screen_state = function() return { home_active = G.phone, native_overlay_busy = G.claimed == true } end, app_poll = function(id) if G.pressed then G.pressed = false G.serial, G.pages_held = (G.serial or 0) + 1, true return id end end } },
 }
 package.preload.world_nav = function()
 	return { COLORS = { YELLOW = 1, OBJECTIVE = 2 }, BlipTracker = { new = function() return {
@@ -164,9 +192,13 @@ package.preload.world_nav = function()
 end
 function start(folder, vise_lib)
 	G.folder = folder
-	package.preload.ui_kit_font = assert(loadfile(vise_lib .. "/ui_kit_font.luau"))
+	-- VISE 1.1 writes types and += in this file, which LuaJIT does not read. Without them it is the same code.
+	local font = assert(io.open(vise_lib .. "/ui_kit_font.luau", "rb"))
+	local code = font:read("*a"):gsub("(function [%w_]+%([%w_]+): [%w_]+%): [^\n]+", "%1)"):gsub("([%w_]+) %+= ", "%1 = %1 + ")
+	font:close()
+	package.preload.ui_kit_font = assert(loadstring(code, "ui_kit_font"))
 	package.preload.ui_kit_draw = assert(loadfile(folder .. "/../tests/fake_draw.lua"))
-	for _, name in ipairs({ "cat_and_mouse", "scooterfam_world", "scooterfam_glass", "scooterfam_skill", "scooterfam_art", "scooterfam_screen", "scooterfam_places", "scooterfam_cars" }) do
+	for _, name in ipairs({ "cat_and_mouse", "phone_tile", "scooterfam_world", "scooterfam_glass", "scooterfam_skill", "scooterfam_art", "scooterfam_screen", "scooterfam_places", "scooterfam_cars" }) do
 		package.preload[name] = assert(loadfile(folder .. "/lib/" .. name .. ".luau"))
 	end
 	assert(loadfile(folder .. "/scooterfam.luau"))()

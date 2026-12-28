@@ -4,7 +4,7 @@
 
 **VISE** by letilav0 (MIT) is needed to run the mod and is not included. The way clothes are put on follows its `wardrobe_shop` library, and the button numbers are those of its menu kit.
 
-**Kerosene** (MIT): the item numbers of the helmets, the names of the car models and how a vehicle's paints are fitted come from it.
+**Kerosene** (MIT): the item numbers of the helmets, the names of the car models, the numbers and names of the game's ready-made looks, and how a look and a vehicle's paints are fitted come from it.
 
 All three are under the MIT license. Copyright (c) 2026 letilav0 (VISE); Copyright (c) 2026 ACDevkit and the Kerosene contributors, https://github.com/ACDevkit/Kerosene (Kerosene). The text is the same for each:
 

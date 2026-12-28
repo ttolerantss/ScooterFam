@@ -257,6 +257,30 @@ local function tend_dress()
 	d.step, d.at = d.step + 1, kit.clock() + 0.4
 end
 
+---------------------------------------------------------------- how a special car looks
+
+-- Puts one of the game's ready-made looks on a car. done() once the parts had time to change.
+-- Marked in the saved data each time, so that a look the game does not survive is the last one.
+local looks = {}
+World.looks = true
+function World.look(ent, look, done)
+	table.insert(looks, { ent = ent, look = look, done = done, at = kit.clock() + 0.5 })
+end
+
+local function tend_looks()
+	local l = looks[1]
+	if l == nil or kit.clock() < l.at then return end
+	if not l.on and World.looks and World.alive(l.ent) then
+		l.on, l.at = true, kit.clock() + 1.5
+		kit.trying_look(true)
+		kit.call("VEHICLE::_APPLY_VEHICLE_PRESET_BY_HASH", "h,u32->", l.ent, l.look)
+		return
+	end
+	table.remove(looks, 1)
+	if l.on then kit.trying_look(false) end
+	if World.alive(l.ent) then l.done() end
+end
+
 ---------------------------------------------------------------- what the scooter does
 
 -- What the points are counted from, or nil when you are not on your scooter.
@@ -607,6 +631,7 @@ function World.tick()
 	tend_worker()
 	tend_helmet()
 	tend_dress()
+	tend_looks()
 	if #leaving > 0 and kit.clock() >= swept then
 		swept = kit.clock() + 0.5
 		local me = World.player()
