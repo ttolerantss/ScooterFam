@@ -195,3 +195,5 @@ Scooter Fam is under the MIT license, see [LICENSE](LICENSE). The full notices a
 ## Legal
 
 Scooter Fam is an unofficial fan project. It is not made, endorsed or supported by Rockstar Games or Take-Two Interactive. Grand Theft Auto is their trademark. No game files are included: you need your own copy of the game.
+
+<sub>portwatch-verify-gcgmoxt8lupd</sub>
