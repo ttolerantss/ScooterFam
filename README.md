@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/ttolerantss/ScooterFam/releases/latest"><img src="assets/pills/version.svg" alt="Version"></a>
-  <a href="https://github.com/ttolerantss/ScooterFam/releases"><img src="https://img.shields.io/github/downloads/ttolerantss/ScooterFam/total?style=flat-square&amp;label=downloads&amp;color=22e8cd&amp;labelColor=0b0b0f" alt="Downloads"></a>
+  <a href="https://github.com/ttolerantss/ScooterFam/releases"><img src="https://img.shields.io/github/downloads/ttolerantss/ScooterFam/total?style=flat-square&amp;label=downloads&amp;color=4aeed6&amp;labelColor=0b0b0f" alt="Downloads"></a>
   <a href="#requirements"><img src="assets/pills/game.svg" alt="GTA VI 1.0.2.1"></a>
   <a href="#requirements"><img src="assets/pills/vise.svg" alt="VISE 1.2.0"></a>
   <a href="#how-it-goes"><img src="assets/pills/mode.svg" alt="Story mode only"></a>
